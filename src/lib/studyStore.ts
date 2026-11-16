@@ -102,7 +102,16 @@ export function subscribeSummaries(
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Summary));
+      const list = snap.docs.map((d) => {
+        const raw = d.data();
+        return {
+          id: d.id,
+          ...raw,
+          keyTerms: Array.isArray(raw.keyTerms) ? raw.keyTerms : [],
+          selfTest: Array.isArray(raw.selfTest) ? raw.selfTest : [],
+          quizQuestions: Array.isArray(raw.quizQuestions) ? raw.quizQuestions : [],
+        } as Summary;
+      });
       list.sort((a, b) => getTimestampSeconds(b.updatedAt) - getTimestampSeconds(a.updatedAt));
       onData(list);
     },
@@ -440,19 +449,26 @@ export async function createSummary(
 ): Promise<string> {
   const id = makeId('sum');
   const path = `users/${userId}/summaries/${id}`;
+  const payload: Record<string, unknown> = {
+    ownerId: userId,
+    title: input.title.trim().slice(0, 160),
+    subject: (input.subject || 'Algemeen').trim().slice(0, 80),
+    sourceItemId: (input.sourceItemId || '').slice(0, 128),
+    sourceTitle: (input.sourceTitle || '').slice(0, 160),
+    content: (input.content || '').slice(0, 190000),
+    keyTerms: (input.keyTerms || []).slice(0, 200),
+    selfTest: (input.selfTest || []).slice(0, 200),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.summaryKind) {
+    payload.summaryKind = input.summaryKind;
+  }
+  if (input.quizQuestions && input.quizQuestions.length > 0) {
+    payload.quizQuestions = input.quizQuestions.slice(0, 200);
+  }
   try {
-    await setDoc(doc(db, path), {
-      ownerId: userId,
-      title: input.title.trim().slice(0, 160),
-      subject: (input.subject || 'Algemeen').trim().slice(0, 80),
-      sourceItemId: (input.sourceItemId || '').slice(0, 128),
-      sourceTitle: (input.sourceTitle || '').slice(0, 160),
-      content: input.content.slice(0, 190000),
-      keyTerms: (input.keyTerms || []).slice(0, 30),
-      selfTest: (input.selfTest || []).slice(0, 20),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, path), payload);
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -470,9 +486,11 @@ export async function updateSummary(
   if (updates.subject !== undefined) clean.subject = updates.subject.trim().slice(0, 80);
   if (updates.sourceItemId !== undefined) clean.sourceItemId = updates.sourceItemId.slice(0, 128);
   if (updates.sourceTitle !== undefined) clean.sourceTitle = updates.sourceTitle.slice(0, 160);
+  if (updates.summaryKind !== undefined) clean.summaryKind = updates.summaryKind;
   if (updates.content !== undefined) clean.content = updates.content.slice(0, 190000);
-  if (updates.keyTerms !== undefined) clean.keyTerms = updates.keyTerms.slice(0, 30);
-  if (updates.selfTest !== undefined) clean.selfTest = updates.selfTest.slice(0, 20);
+  if (updates.keyTerms !== undefined) clean.keyTerms = updates.keyTerms.slice(0, 200);
+  if (updates.selfTest !== undefined) clean.selfTest = updates.selfTest.slice(0, 200);
+  if (updates.quizQuestions !== undefined) clean.quizQuestions = updates.quizQuestions.slice(0, 200);
   try {
     await updateDoc(doc(db, path), clean);
   } catch (err) {

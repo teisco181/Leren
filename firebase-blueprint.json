@@ -98,7 +98,7 @@
     },
     "Summary": {
       "title": "Summary",
-      "description": "Samenvatting per vak of onderwerp met kernbegrippen en zelftest.",
+      "description": "Samenvatting, woordenlijst of meerkeuzevragenlijst per vak of onderwerp.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -106,9 +106,11 @@
         "subject": { "type": "string", "maxLength": 80 },
         "sourceItemId": { "type": "string", "maxLength": 128 },
         "sourceTitle": { "type": "string", "maxLength": 160 },
+        "summaryKind": { "type": "string", "enum": ["summary", "wordlist", "quiz"] },
         "content": { "type": "string", "maxLength": 200000 },
         "keyTerms": { "type": "array" },
         "selfTest": { "type": "array" },
+        "quizQuestions": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

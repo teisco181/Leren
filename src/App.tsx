@@ -601,6 +601,7 @@ function StudyFlowRoot() {
                   userName={displayName}
                   folders={folders}
                   items={items}
+                  summaries={summaries}
                   studySets={studySets}
                   soloSessions={soloSessions}
                   loading={dataLoading}

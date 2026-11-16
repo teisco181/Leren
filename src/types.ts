@@ -65,6 +65,8 @@ export interface SelfTestQuestion {
   answer: string;
 }
 
+export type SummaryKind = 'summary' | 'wordlist' | 'quiz';
+
 export interface Summary {
   id: string;
   ownerId: string;
@@ -72,9 +74,11 @@ export interface Summary {
   subject: string;
   sourceItemId: string;
   sourceTitle: string;
+  summaryKind?: SummaryKind;
   content: string;
   keyTerms: KeyTerm[];
   selfTest: SelfTestQuestion[];
+  quizQuestions?: QuizQuestion[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }

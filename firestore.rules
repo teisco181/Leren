@@ -128,7 +128,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'title', 'subject', 'sourceItemId', 'sourceTitle',
-          'content', 'keyTerms', 'selfTest', 'createdAt', 'updatedAt'
+          'summaryKind', 'content', 'keyTerms', 'selfTest', 'quizQuestions',
+          'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
         && isValidId(data.ownerId)
@@ -136,9 +137,11 @@ service cloud.firestore {
         && data.subject is string && data.subject.size() <= 80
         && data.sourceItemId is string && data.sourceItemId.size() <= 128
         && data.sourceTitle is string && data.sourceTitle.size() <= 160
+        && (!('summaryKind' in data) || (data.summaryKind in ['summary', 'wordlist', 'quiz']))
         && data.content is string && data.content.size() <= 200000
-        && isValidBoundedMapList(data.keyTerms, 30)
-        && isValidBoundedMapList(data.selfTest, 20)
+        && isValidBoundedMapList(data.keyTerms, 200)
+        && isValidBoundedMapList(data.selfTest, 200)
+        && (!('quizQuestions' in data) || isValidBoundedMapList(data.quizQuestions, 200))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -373,7 +376,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'subject', 'sourceItemId', 'sourceTitle', 'content', 'keyTerms', 'selfTest', 'updatedAt'
+            'title', 'subject', 'sourceItemId', 'sourceTitle', 'summaryKind',
+            'content', 'keyTerms', 'selfTest', 'quizQuestions', 'updatedAt'
           ]);
         allow delete: if isNonAnonOwner(userId) && isValidId(summaryId);
       }

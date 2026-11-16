@@ -26,6 +26,7 @@ import {
   SoloGameSession,
   StudyItem,
   StudySet,
+  Summary,
 } from '../types';
 import {
   createSoloGameSession,
@@ -47,6 +48,10 @@ import {
   analyzedMaterialToStudySet,
   checkSoloGameSufficiency,
 } from '../lib/newGamesData';
+import {
+  getSummaryPlayableCounts,
+  summaryToAnalyzedMaterial,
+} from '../lib/summaryParser';
 import { playGameSound } from '../lib/gameAudio';
 import { RecallGamesStage } from './games/RecallGamesStage';
 import { ArcadeGamesStage } from './games/ArcadeGamesStage';
@@ -63,6 +68,7 @@ interface GamesViewProps {
   userName: string;
   folders: Folder[];
   items: StudyItem[];
+  summaries: Summary[];
   studySets: StudySet[];
   soloSessions: SoloGameSession[];
   loading: boolean;
@@ -144,6 +150,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   userName,
   folders,
   items,
+  summaries,
   studySets,
   soloSessions,
   loading,
@@ -151,10 +158,15 @@ export const GamesView: React.FC<GamesViewProps> = ({
   onOpenJoinModal,
 }) => {
   const [hubTab, setHubTab] = useState<'singleplayer' | 'multiplayer'>('singleplayer');
+  const [sourcePickerTab, setSourcePickerTab] = useState<'lists' | 'files'>(
+    aiEnabled ? 'files' : 'lists'
+  );
 
   // Strict material selection state
   const [analyzedMaterial, setAnalyzedMaterial] = useState<AnalyzedMaterial | null>(null);
+  const [selectedSummaryId, setSelectedSummaryId] = useState<string | null>(null);
   const [selectedSavedSetId, setSelectedSavedSetId] = useState<string | null>(null);
+  const [listSearch, setListSearch] = useState('');
   const [savingSet, setSavingSet] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
@@ -202,6 +214,24 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const [quizChosen, setQuizChosen] = useState<number | null>(null);
   const [quizFinished, setQuizFinished] = useState(false);
 
+  const playableSummaries = useMemo(() => {
+    const needle = listSearch.trim().toLowerCase();
+    return summaries.filter((sum) => {
+      const counts = getSummaryPlayableCounts(sum);
+      if (!counts.playable) return false;
+      if (!needle) return true;
+      return (
+        sum.title.toLowerCase().includes(needle) ||
+        (sum.subject || '').toLowerCase().includes(needle)
+      );
+    });
+  }, [summaries, listSearch]);
+
+  const selectedSummary = useMemo(
+    () => summaries.find((s) => s.id === selectedSummaryId) || null,
+    [summaries, selectedSummaryId]
+  );
+
   const selectedSavedSet = useMemo(
     () => studySets.find((s) => s.id === selectedSavedSetId) || null,
     [studySets, selectedSavedSetId]
@@ -210,9 +240,10 @@ export const GamesView: React.FC<GamesViewProps> = ({
   // Current material ready to launch new games from
   const readyMaterial = useMemo<AnalyzedMaterial | null>(() => {
     if (analyzedMaterial) return analyzedMaterial;
+    if (selectedSummary) return summaryToAnalyzedMaterial(selectedSummary);
     if (selectedSavedSet) return studySetToAnalyzedMaterial(selectedSavedSet);
     return null;
-  }, [analyzedMaterial, selectedSavedSet]);
+  }, [analyzedMaterial, selectedSummary, selectedSavedSet]);
 
   const activeStudySet = useMemo<StudySet | null>(() => {
     if (activeMaterial) return analyzedMaterialToStudySet(activeMaterial);
@@ -508,6 +539,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
           userName={userName}
           folders={folders}
           items={items}
+          summaries={summaries}
+          studySets={studySets}
           aiEnabled={aiEnabled}
           onOpenJoinModal={onOpenJoinModal}
         />
@@ -893,47 +926,155 @@ export const GamesView: React.FC<GamesViewProps> = ({
             </section>
           )}
 
-          {/* Mandatory Material Selector (only when AI material analysis is enabled) */}
-          {aiEnabled && (
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>Stap 1: Selecteer &amp; controleer jouw leerstof (verplicht)</span>
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Elk spel hieronder gebruikt uitsluitend wat je hier selecteert en analyseert. Er worden nooit feiten buiten deze bronnen gebruikt.
-                  </p>
-                </div>
+          {/* Step 1: Select Vragenlijst/Woordenlijst OR (for AI accounts) Bestanden & Mappen */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <span>Stap 1: Selecteer een vragenlijst, woordenlijst of leerstof</span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Kies welke vragenlijst of woordenlijst je wilt oefenen voordat je een spel start.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {aiEnabled && (
+                  <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setSourcePickerTab('lists')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        sourcePickerTab === 'lists'
+                          ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      Vragenlijsten &amp; Woordenlijsten ({playableSummaries.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSourcePickerTab('files')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        sourcePickerTab === 'files'
+                          ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      Bestanden &amp; Mappen
+                    </button>
+                  </div>
+                )}
 
                 {analyzedMaterial && analyzedMaterial.concepts.length + analyzedMaterial.questions.length > 0 && (
                   <button
                     type="button"
                     disabled={savingSet}
                     onClick={handleSaveAsStudySet}
-                    className="px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 disabled:opacity-60"
+                    className="px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 disabled:opacity-60 whitespace-nowrap shrink-0"
                   >
                     <BookmarkPlus className="w-4 h-4" />
                     <span>{savingSet ? 'Opslaan...' : 'Bewaar als oefenset'}</span>
                   </button>
                 )}
               </div>
+            </div>
 
-              {saveNotice && (
-                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{saveNotice}</span>
+            {saveNotice && (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{saveNotice}</span>
+              </div>
+            )}
+
+            {launchError && (
+              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{launchError}</span>
+              </div>
+            )}
+
+            {(!aiEnabled || sourcePickerTab === 'lists') ? (
+              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Kies een vragenlijst of woordenlijst uit Samenvattingen
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Klik op een lijst om deze direct klaar te zetten voor alle singleplayer spellen.
+                    </p>
+                  </div>
+                  <input
+                    type="search"
+                    value={listSearch}
+                    onChange={(e) => setListSearch(e.target.value)}
+                    placeholder="Zoek lijst of vak..."
+                    className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs w-full sm:w-56"
+                  />
                 </div>
-              )}
 
-              {launchError && (
-                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{launchError}</span>
-                </div>
-              )}
+                {playableSummaries.length === 0 ? (
+                  <div className="p-6 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-center space-y-1.5">
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Geen speelbare vragenlijsten of woordenlijsten gevonden
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Ga naar Samenvattingen en voeg een woordenlijst (begrip ⇥ antwoord) of meerkeuzevragenlijst (vraag ⇥ goed ⇥ fout) met minstens 2 items toe.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {playableSummaries.map((sum) => {
+                      const counts = getSummaryPlayableCounts(sum);
+                      const isSelected = !analyzedMaterial && selectedSummary?.id === sum.id;
+                      const statParts: string[] = [sum.subject || 'Algemeen'];
+                      if (counts.termCount > 0) statParts.push(`${counts.termCount} begrippen`);
+                      if (counts.mcCount > 0) statParts.push(`${counts.mcCount} MC-vragen`);
+                      if (counts.selfTestCount > 0) statParts.push(`${counts.selfTestCount} zelftest`);
 
+                      return (
+                        <button
+                          key={sum.id}
+                          type="button"
+                          onClick={() => {
+                            setAnalyzedMaterial(null);
+                            setSelectedSavedSetId(null);
+                            setSelectedSummaryId(sum.id);
+                            setLaunchError(null);
+                            setSaveNotice(null);
+                          }}
+                          className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${
+                            isSelected
+                              ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 ring-1 ring-indigo-500/30'
+                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-700'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-1">
+                              {sum.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {statParts.join(' · ')}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              isSelected
+                                ? 'text-indigo-600 dark:text-indigo-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {isSelected ? '✓ Actief geselecteerd' : 'Selecteren voor spellen →'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
               <MaterialSelector
                 folders={folders}
                 items={items}
@@ -942,11 +1083,14 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   setAnalyzedMaterial(m);
                   setLaunchError(null);
                   setSaveNotice(null);
-                  if (m) setSelectedSavedSetId(null);
+                  if (m) {
+                    setSelectedSavedSetId(null);
+                    setSelectedSummaryId(null);
+                  }
                 }}
               />
-            </section>
-          )}
+            )}
+          </section>
 
           {/* Saved Personal Solo Game Sessions + Saved StudySets */}
           {(soloSessions.length > 0 || studySets.length > 0) && (
@@ -1120,9 +1264,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {readyMaterial
                     ? `Geselecteerde leerstof: "${readyMaterial.title}" · Eindcijfer 1 t/m 10`
-                    : aiEnabled
-                      ? 'Selecteer en analyseer eerst leerstof in Stap 1 hierboven om een spel vrij te spelen.'
-                      : 'Kies een bewaarde oefenset hierboven of doe mee via een multiplayer gamecode.'}
+                    : 'Kies eerst een vragenlijst, woordenlijst of oefenset in Stap 1 hierboven om een spel te starten.'}
                 </p>
               </div>
             </div>
@@ -1135,9 +1277,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   ? checkSoloGameSufficiency(g.id, readyMaterial)
                   : {
                       ok: false,
-                      reason: aiEnabled
-                        ? 'Selecteer en controleer eerst jouw leerstof in Stap 1.'
-                        : 'Kies eerst een bewaarde oefenset.',
+                      reason: 'Selecteer eerst een vragenlijst, woordenlijst of oefenset.',
                     };
 
                 return (

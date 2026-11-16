@@ -23,8 +23,14 @@ import {
   MpMyRoomSummary,
   MpRoomSnapshot,
   StudyItem,
+  StudySet,
+  Summary,
 } from '../../types';
 import { apiGet, apiPost, getAuthToken } from '../../lib/apiClient';
+import {
+  getSummaryPlayableCounts,
+  summaryToAnalyzedMaterial,
+} from '../../lib/summaryParser';
 import { MaterialSelector } from '../MaterialSelector';
 import { ConfirmModal } from '../ConfirmModal';
 import { MP_AVATARS, MP_GAME_CATALOG, MpGameCatalogItem } from './mpCatalog';
@@ -34,6 +40,8 @@ interface MultiplayerHubProps {
   userName: string;
   folders: Folder[];
   items: StudyItem[];
+  summaries: Summary[];
+  studySets: StudySet[];
   aiEnabled?: boolean;
   onOpenJoinModal: () => void;
 }
@@ -46,11 +54,62 @@ function formatCountdown(expiresAt: number | null, nowMs: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function mpStudySetToMaterial(set: StudySet): AnalyzedMaterial {
+  const concepts = (set.pairs || []).map((p, idx) => ({
+    id: p.id || `c-${idx + 1}`,
+    term: p.term,
+    definition: p.definition,
+    cleanWord: p.term
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '')
+      .slice(0, 12),
+    sourceTitle: p.sourceTitle || set.sourceTitle || set.title,
+    sourceSection: p.sourceSection || 'Oefenset',
+  }));
+  const questions = (set.questions || []).map((q) => ({
+    question: q.question,
+    options: q.options,
+    correctIndex: q.correctIndex,
+    explanation: q.explanation,
+    difficulty: q.difficulty || ('normal' as const),
+    sourceTitle: q.sourceTitle || set.sourceTitle || set.title,
+    sourceSection: q.sourceSection || 'Oefenset',
+  }));
+  return {
+    id: set.id,
+    title: set.title,
+    subject: set.subject,
+    selectedFolderIds: set.selectedFolderIds || [],
+    selectedItemIds: set.selectedItemIds || [],
+    fileStatuses: [
+      {
+        itemId: set.id,
+        title: set.sourceTitle || set.title,
+        type: 'note',
+        readable: concepts.length > 0 || questions.length > 0,
+        charCount: 500,
+        topics: (set.topics || []).map((t) => t.name),
+      },
+    ],
+    topics: set.topics || [],
+    concepts,
+    questions,
+    sortRounds: set.sortRounds || [],
+    puzzles: set.puzzles || [],
+    warnings: [],
+    analyzedAt: Date.now(),
+  };
+}
+
 export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
   userId,
   userName,
   folders,
   items,
+  summaries,
+  studySets,
   aiEnabled = false,
   onOpenJoinModal,
 }) => {
@@ -65,9 +124,16 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
   const [maxPlayers, setMaxPlayers] = useState(6);
   const [durationMinutes, setDurationMinutes] = useState(20);
   const [hostAvatar, setHostAvatar] = useState(MP_AVATARS[0]);
+  const [materialTab, setMaterialTab] = useState<'lists' | 'files'>('lists');
+  const [selectedSourceKey, setSelectedSourceKey] = useState<string | null>(null);
   const [analyzedMaterial, setAnalyzedMaterial] = useState<AnalyzedMaterial | null>(null);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  const playableSummaries = useMemo(
+    () => summaries.filter((sum) => getSummaryPlayableCounts(sum).playable),
+    [summaries]
+  );
 
   // Active host lobby view
   const [lobbyRoomCode, setLobbyRoomCode] = useState<string | null>(null);
@@ -461,9 +527,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
           </div>
         ) : myRooms.length === 0 ? (
           <div className="p-6 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
-            {aiEnabled
-              ? 'Je hebt op dit moment nog geen actieve multiplayerkamers. Maak hieronder een nieuw spel aan of doe mee via een 6-cijferige code.'
-              : 'Je hebt op dit moment nog geen actieve multiplayerkamers. Doe mee aan een spel via een 6-cijferige gamecode.'}
+            Je hebt op dit moment nog geen actieve multiplayerkamers. Maak hieronder een nieuw spel aan of doe mee via een 6-cijferige code.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -561,7 +625,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
       </section>
 
       {/* Room Creation Modal / Drawer */}
-      {aiEnabled && selectedGame && (
+      {selectedGame && (
         <section className="rounded-2xl bg-white dark:bg-[#111827] border-2 border-indigo-500 p-6 space-y-6 shadow-sm">
           <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div className="space-y-1">
@@ -675,20 +739,138 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
               </div>
             </div>
 
-            {/* Mandatory Material Selector */}
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Stap 2: Selecteer en controleer de verplichte leerstof
-              </p>
-              <MaterialSelector
-                folders={folders}
-                items={items}
-                targetGameTitle={selectedGame.title}
-                minConceptsRequired={selectedGame.minConcepts}
-                minQuestionsRequired={selectedGame.minQuestions}
-                initialMaterial={analyzedMaterial}
-                onAnalyzed={setAnalyzedMaterial}
-              />
+            {/* Mandatory Material Selector: Vragenlijst / Woordenlijst (always) + Bestanden & Mappen (when aiEnabled) */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  Stap 2: Selecteer de vragenlijst, woordenlijst of leerstof
+                </p>
+                {aiEnabled && (
+                  <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setMaterialTab('lists')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        materialTab === 'lists'
+                          ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      Vragenlijsten &amp; Woordenlijsten ({playableSummaries.length + studySets.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMaterialTab('files')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        materialTab === 'files'
+                          ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      Bestanden &amp; Mappen
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {(!aiEnabled || materialTab === 'lists') ? (
+                <div className="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  {playableSummaries.length === 0 && studySets.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Je hebt nog geen woordenlijst of meerkeuzevragenlijst met minstens 2 items. Maak er eerst een aan onder Samenvattingen.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {playableSummaries.map((sum) => {
+                        const key = `sum:${sum.id}`;
+                        const counts = getSummaryPlayableCounts(sum);
+                        const isPicked = selectedSourceKey === key;
+                        const stats: string[] = [sum.subject || 'Algemeen'];
+                        if (counts.termCount > 0) stats.push(`${counts.termCount} begrippen`);
+                        if (counts.mcCount > 0) stats.push(`${counts.mcCount} MC-vragen`);
+                        if (counts.selfTestCount > 0) stats.push(`${counts.selfTestCount} zelftest`);
+
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSourceKey(key);
+                              setAnalyzedMaterial(summaryToAnalyzedMaterial(sum));
+                              setCreateError(null);
+                            }}
+                            className={`p-3 rounded-xl border text-left transition-colors space-y-1 ${
+                              isPicked
+                                ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-950/40'
+                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-indigo-400'
+                            }`}
+                          >
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-1">
+                              {sum.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {stats.join(' · ')}
+                            </p>
+                            <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                              {isPicked ? '✓ Geselecteerd' : 'Kies deze lijst'}
+                            </p>
+                          </button>
+                        );
+                      })}
+
+                      {studySets.map((set) => {
+                        const key = `set:${set.id}`;
+                        const isPicked = selectedSourceKey === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSourceKey(key);
+                              setAnalyzedMaterial(mpStudySetToMaterial(set));
+                              setCreateError(null);
+                            }}
+                            className={`p-3 rounded-xl border text-left transition-colors space-y-1 ${
+                              isPicked
+                                ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-950/40'
+                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-indigo-400'
+                            }`}
+                          >
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-1">
+                              {set.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              Oefenset · {set.pairs.length} begrippen · {set.questions.length} vragen
+                            </p>
+                            <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                              {isPicked ? '✓ Geselecteerd' : 'Kies deze oefenset'}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {analyzedMaterial && !materialReady && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      Deze lijst heeft minstens {selectedGame.minConcepts} begrippen of 4 vragen nodig voor {selectedGame.title}.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <MaterialSelector
+                  folders={folders}
+                  items={items}
+                  targetGameTitle={selectedGame.title}
+                  minConceptsRequired={selectedGame.minConcepts}
+                  minQuestionsRequired={selectedGame.minQuestions}
+                  initialMaterial={analyzedMaterial}
+                  onAnalyzed={(m) => {
+                    setAnalyzedMaterial(m);
+                    if (m) setSelectedSourceKey(null);
+                  }}
+                />
+              )}
             </div>
 
             {createError && (
@@ -716,7 +898,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                     ? 'Spelkamer aanmaken...'
                     : materialReady
                       ? 'Spelkamer aanmaken'
-                      : 'Analyseer eerst voldoende leerstof'}
+                      : 'Kies eerst een vragenlijst of leerstof'}
                 </span>
               </button>
             </div>
@@ -775,18 +957,16 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                 </div>
               </div>
 
-              {aiEnabled && (
-                <div className="p-4 pt-0">
-                  <button
-                    type="button"
-                    onClick={() => openCreateForm(game)}
-                    className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${game.accentClass}`}
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Kamer aanmaken</span>
-                  </button>
-                </div>
-              )}
+              <div className="p-4 pt-0">
+                <button
+                  type="button"
+                  onClick={() => openCreateForm(game)}
+                  className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${game.accentClass}`}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Kamer aanmaken</span>
+                </button>
+              </div>
             </div>
           ))}
         </div>
