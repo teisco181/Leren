@@ -34,6 +34,8 @@ import {
 import { MaterialSelector } from '../MaterialSelector';
 import { ConfirmModal } from '../ConfirmModal';
 import { MP_AVATARS, MP_GAME_CATALOG, MpGameCatalogItem } from './mpCatalog';
+import { useGameSkin } from '../../hooks/useGameSkin';
+import { GameSkinSelector } from '../games/GameSkinSelector';
 
 interface MultiplayerHubProps {
   userId: string;
@@ -129,6 +131,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
   const [analyzedMaterial, setAnalyzedMaterial] = useState<AnalyzedMaterial | null>(null);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const { skinId, setSkinId } = useGameSkin();
 
   const playableSummaries = useMemo(
     () => summaries.filter((sum) => getSummaryPlayableCounts(sum).playable),
@@ -908,31 +911,32 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
 
       {/* 8 Multiplayer Games Catalog */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Gamepad2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>Kies een Multiplayer Spelwereld (8)</span>
           </h3>
+          <GameSkinSelector skinId={skinId} onChange={setSkinId} compact />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
           {MP_GAME_CATALOG.map((game) => (
             <div
               key={game.id}
-              className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col justify-between transition-all hover:border-indigo-400 dark:hover:border-indigo-700 shadow-xs"
+              className="group rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:border-indigo-400 dark:hover:border-indigo-700 hover:shadow-lg shadow-xs"
             >
               <div>
                 <div className="relative aspect-[16/9] bg-slate-900 overflow-hidden">
                   <img
                     src={game.image}
                     alt={game.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     loading="lazy"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/15 to-transparent" />
                   <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] font-semibold text-white">
                     <span>{game.genre}</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 tabular-nums">
                       <Clock className="w-3 h-3" />
                       {game.duration}
                     </span>
@@ -948,7 +952,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     {game.shortDesc}
                   </p>
-                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-1">
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-1 tabular-nums">
                     <Users className="w-3.5 h-3.5" />
                     <span>
                       {game.minPlayers}–{game.maxPlayers} spelers
@@ -961,7 +965,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreateForm(game)}
-                  className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${game.accentClass}`}
+                  className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${game.accentClass}`}
                 >
                   <Plus className="w-4 h-4" />
                   <span>Kamer aanmaken</span>

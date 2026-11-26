@@ -234,6 +234,31 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTestResult(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'vak', 'titel', 'score', 'maxScore',
+          'percentage', 'datum', 'vragen', 'createdAtMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'vak', 'titel', 'score', 'maxScore',
+          'percentage', 'datum', 'vragen', 'createdAtMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.vak is string && data.vak.size() >= 1 && data.vak.size() <= 100
+        && data.titel is string && data.titel.size() >= 1 && data.titel.size() <= 200
+        && data.score is number && data.score >= 0 && data.score <= 100000
+        && data.maxScore is number && data.maxScore >= 0 && data.maxScore <= 100000
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.datum is string && data.datum.size() >= 1 && data.datum.size() <= 64
+        && isValidBoundedMapList(data.vragen, 150)
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidGameRoom(data, roomCode) {
       return data.keys().hasAll([
           'roomCode', 'hostId', 'hostName', 'title', 'gameMode', 'status',
@@ -462,6 +487,18 @@ service cloud.firestore {
             'name', 'description', 'color', 'sortOrder', 'updatedAt'
           ]);
         allow delete: if isNonAnonOwner(userId) && isValidId(folderId);
+      }
+
+      match /testResults/{resultId} {
+        allow get: if isNonAnonOwner(userId) && isValidId(resultId);
+        allow list: if isNonAnonOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isNonAnonOwner(userId)
+          && isValidId(resultId)
+          && isValidTestResult(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isNonAnonOwner(userId) && isValidId(resultId);
       }
     }
 

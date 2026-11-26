@@ -8,6 +8,7 @@
 5. **Host-Only Room Control & Terminal State Locking**: Only `hostId` can start or manually end a multiplayer room; once `status` is `'ended'` or `'expired'` (or legacy `'finished'`), no further updates or joins are permitted.
 6. **Server-Side Answer & Score Validation**: All multiplayer game actions (`/api/mp/rooms/:code/action`) validate answers against the room's locked `AnalyzedMaterial` server-side; clients cannot directly set their own scores.
 7. **Server Timestamp & Strict Key Integrity**: Every Firestore document uses `request.time` for `createdAt` and `updatedAt`, enforces `keys().hasAll(...) && keys().hasOnly(...)`, validates IDs via `isValidId()`, and validates string/list size limits.
+8. **Immutable Test Results (`users/{userId}/testResults/{resultId}`)**: Test results received from FormulierPro (`https://teisco181.github.io`) are strictly verified via `event.origin` on the client, isolated per non-anonymous user, and immutable after creation (`allow update: if false`).
 
 ## Dirty Dozen Adversarial Payloads (All Must Fail with PERMISSION_DENIED)
 1. Cross-user folder read (`GET /users/victimUid/folders/f1` as `attackerUid`)
@@ -23,3 +24,4 @@
 11. Mutating a finished game room (`UPDATE /gameRooms/123456` when `existing.status == 'finished'`)
 12. Spoofing another player's score (`UPDATE /gameRooms/123456/players/victimUid` as `attackerUid`)
 13. Tampering with a saved soloGameSession's locked material on update (`UPDATE /users/uid/soloGameSessions/s1` modifying `material`)
+14. Tampering with a saved testResult (`UPDATE /users/uid/testResults/r1` changing `score` or `percentage`)

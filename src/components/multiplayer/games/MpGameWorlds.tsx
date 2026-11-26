@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   BookOpen,
@@ -19,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { MpChallengeItem, MpPlayerPublic, MpRoomSnapshot } from '../../../types';
+import { CelebrationParticles } from '../../games/GameArenaFrame';
 
 interface ChallengeFeedback {
   correct: boolean;
@@ -87,8 +89,16 @@ const ChallengeCard: React.FC<{
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0F17] p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <motion.div
+      key={current.id}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className={`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0F17] p-5 space-y-4 shadow-xs ${
+        feedback && !feedback.correct ? 'game-shake' : ''
+      }`}
+    >
+      <div className="relative flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
           <Sparkles className="w-4 h-4" />
           <span>{titleLabel}</span>
@@ -97,6 +107,11 @@ const ChallengeCard: React.FC<{
           <BookOpen className="w-3.5 h-3.5" />
           <span>Bron: {current.sourceTitle} · {current.sourceSection}</span>
         </span>
+        {feedback?.correct && (
+          <span className="game-score-popup absolute right-0 -top-4 font-mono text-xs font-extrabold text-emerald-500 pointer-events-none">
+            +Goed!
+          </span>
+        )}
       </div>
 
       {current.hint && !feedback && (
@@ -135,7 +150,7 @@ const ChallengeCard: React.FC<{
 
       {feedback && (
         <div
-          className={`p-4 rounded-xl border space-y-2 ${
+          className={`game-pop-in p-4 rounded-xl border space-y-2 ${
             feedback.correct
               ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
               : 'bg-red-50 dark:bg-red-950/30 border-red-300 dark:border-red-800'
@@ -171,7 +186,7 @@ const ChallengeCard: React.FC<{
           </div>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 };
 
@@ -238,7 +253,8 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
     const stations = [1, 2, 3, 4, 5];
     return (
       <div className="space-y-5">
-        <div className="rounded-2xl border border-violet-200 dark:border-violet-900 bg-violet-50/70 dark:bg-violet-950/25 p-5 space-y-4">
+        <div className="relative overflow-hidden rounded-2xl border border-violet-200 dark:border-violet-900 bg-violet-50/80 dark:bg-violet-950/30 p-5 space-y-4">
+          <CelebrationParticles active={myPlayer.completed} />
           <div className="flex items-center justify-between text-xs font-bold text-violet-700 dark:text-violet-300">
             <span className="flex items-center gap-1.5">
               <DoorOpen className="w-4 h-4" />
@@ -252,9 +268,9 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
               return (
                 <div
                   key={st}
-                  className={`p-3 rounded-xl border text-center text-xs font-bold ${
+                  className={`p-3 rounded-xl border text-center text-xs font-bold transition-all ${
                     unlocked
-                      ? 'bg-emerald-500 text-white border-emerald-400'
+                      ? 'bg-emerald-500 text-white border-emerald-400 shadow-sm game-pop-in'
                       : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-500'
                   }`}
                 >
@@ -433,7 +449,8 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
       : [];
     return (
       <div className="space-y-5">
-        <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 p-5 space-y-4">
+        <div className="relative overflow-hidden rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-5 space-y-4">
+          <CelebrationParticles active={myPlayer.completed} />
           <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300">
             <span>Dossierbewijzen onderzocht: {Math.min(5, investigated.length)} / 5</span>
             <span>{myPlayer.completed ? 'Zaak opgelost!' : 'Onderzoek loopt'}</span>
@@ -442,9 +459,9 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
             {[1, 2, 3, 4, 5].map((s) => (
               <div
                 key={s}
-                className={`p-2.5 rounded-xl border text-center text-xs font-bold ${
+                className={`p-2.5 rounded-xl border text-center text-xs font-bold transition-all ${
                   investigated.includes(s) || investigated.length >= s
-                    ? 'bg-indigo-600 text-white border-indigo-500'
+                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm game-pop-in'
                     : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-500'
                 }`}
               >
@@ -657,7 +674,8 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
 
     return (
       <div className="space-y-5">
-        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-5 space-y-4">
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 space-y-4">
+          <CelebrationParticles active={stage >= 6} />
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
               <Compass className="w-4 h-4" />
@@ -671,9 +689,9 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
             {stages.map((label, idx) => (
               <div
                 key={label}
-                className={`p-2 rounded-lg text-center text-[10px] font-bold border ${
+                className={`p-2 rounded-lg text-center text-[10px] font-bold border transition-all ${
                   idx <= stage
-                    ? 'bg-emerald-600 text-white border-emerald-500'
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
                     : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-400'
                 }`}
               >

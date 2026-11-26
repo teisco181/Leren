@@ -76,6 +76,7 @@ export const WordBlitzGame: React.FC<OriginalGameProps> = ({
   const [bubbles, setBubbles] = useState<MovingBubble[]>([]);
   const [flash, setFlash] = useState<'none' | 'good' | 'bad'>('none');
   const [lastFeedback, setLastFeedback] = useState<string | null>(null);
+  const [scorePopup, setScorePopup] = useState<{ key: number; pts: number } | null>(null);
   const roundStartedAt = useRef<number>(Date.now());
 
   const speedMultiplier = difficulty === 'easy' ? 0.65 : difficulty === 'hard' ? 1.35 : 1;
@@ -207,6 +208,7 @@ export const WordBlitzGame: React.FC<OriginalGameProps> = ({
       setMaxCombo(nextMax);
       setCorrect(nextCorrect);
       setFlash('good');
+      setScorePopup({ key: Date.now(), pts });
       setLastFeedback(`Goed! "${currentTarget.term}" (${currentTarget.sourceTitle} · ${currentTarget.sourceSection})`);
       playGameSound('correct', soundEnabled);
       persist(nextScore, nextCorrect, wrong, nextMax, nextIdx, false);
@@ -275,11 +277,11 @@ export const WordBlitzGame: React.FC<OriginalGameProps> = ({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums">
+    <div className={`space-y-4 ${flash === 'bad' ? 'game-shake' : ''}`}>
+      <div className="relative flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums">
         <span
           className={`font-mono text-sm font-bold flex items-center gap-1.5 ${
-            timeLeft <= 10 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
+            timeLeft <= 10 ? 'text-red-500 animate-pulse' : 'text-slate-900 dark:text-slate-100'
           }`}
         >
           <Timer className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -295,11 +297,19 @@ export const WordBlitzGame: React.FC<OriginalGameProps> = ({
         <span className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400">
           {score} ptn
         </span>
+        {scorePopup && (
+          <span
+            key={scorePopup.key}
+            className="game-score-popup absolute right-0 -top-5 font-mono text-xs font-extrabold text-emerald-500 pointer-events-none"
+          >
+            +{scorePopup.pts}
+          </span>
+        )}
       </div>
 
       {currentTarget && (
         <div
-          className={`p-4 rounded-2xl border text-center transition-colors space-y-1 ${
+          className={`p-4 rounded-2xl border text-center transition-colors space-y-1 shadow-xs ${
             flash === 'good'
               ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400'
               : flash === 'bad'
@@ -323,7 +333,8 @@ export const WordBlitzGame: React.FC<OriginalGameProps> = ({
         </p>
       )}
 
-      <div className="relative h-[320px] sm:h-[360px] w-full rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden select-none">
+      <div className="relative h-[320px] sm:h-[360px] w-full rounded-2xl bg-[#0a1022] border border-amber-400/35 overflow-hidden select-none shadow-inner">
+        <div className="pointer-events-none absolute inset-0 game-bg-stars opacity-70" />
         {bubbles.map((b) => (
           <button
             key={b.id}
@@ -334,7 +345,7 @@ export const WordBlitzGame: React.FC<OriginalGameProps> = ({
               top: `${b.y}%`,
               transform: 'translate(-50%, -50%)',
             }}
-            className="absolute px-4 py-2.5 rounded-xl bg-white dark:bg-[#161D2B] border border-amber-400/70 hover:border-amber-300 hover:scale-105 active:scale-95 shadow-md text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 max-w-[185px] truncate transition-transform"
+            className="absolute px-4 py-2.5 rounded-2xl bg-gradient-to-b from-white to-amber-50 dark:from-[#1d2740] dark:to-[#131b2e] border-2 border-amber-400/80 hover:border-amber-300 hover:scale-110 active:scale-95 shadow-[0_6px_18px_rgba(245,158,11,0.28)] text-xs sm:text-sm font-bold text-slate-900 dark:text-white max-w-[190px] truncate transition-transform"
           >
             {b.label}
           </button>

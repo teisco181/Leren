@@ -190,13 +190,21 @@ export const BrainBattleGame: React.FC<OriginalGameProps> = ({
   const maxBar = Math.max(totalQuestions * 120, 600);
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
+    <div
+      className={`max-w-2xl mx-auto space-y-5 ${
+        chosenOpt !== null && current && chosenOpt !== current.correctIndex ? 'game-shake' : ''
+      }`}
+    >
       <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50/50 dark:bg-rose-950/20 p-4 space-y-3">
         <div className="flex items-center justify-between text-xs tabular-nums">
           <span className="font-semibold text-slate-600 dark:text-slate-400">
             Ronde {idx + 1} / {totalQuestions}
           </span>
-          <span className="font-mono font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+          <span
+            className={`font-mono font-bold flex items-center gap-1 ${
+              timeLeft <= 15 ? 'text-red-500 animate-pulse' : 'text-rose-600 dark:text-rose-400'
+            }`}
+          >
             <Timer className="w-3.5 h-3.5" />
             {timeLeft}s
           </span>
@@ -211,9 +219,9 @@ export const BrainBattleGame: React.FC<OriginalGameProps> = ({
               </span>
               <span className="font-mono tabular-nums">{playerScore} ptn</span>
             </div>
-            <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
               <div
-                className="h-full bg-rose-600 transition-all"
+                className="h-full bg-rose-600 transition-all duration-300"
                 style={{ width: `${Math.min(100, (playerScore / maxBar) * 100)}%` }}
               />
             </div>
@@ -227,9 +235,9 @@ export const BrainBattleGame: React.FC<OriginalGameProps> = ({
               </span>
               <span className="font-mono tabular-nums">{botScore} ptn</span>
             </div>
-            <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
               <div
-                className="h-full bg-slate-500 transition-all"
+                className="h-full bg-slate-500 transition-all duration-300"
                 style={{ width: `${Math.min(100, (botScore / maxBar) * 100)}%` }}
               />
             </div>
@@ -238,7 +246,7 @@ export const BrainBattleGame: React.FC<OriginalGameProps> = ({
       </div>
 
       {current && (
-        <>
+        <div key={idx} className="game-pop-in space-y-4">
           <div className="space-y-1">
             <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center gap-1">
               <BookOpen className="w-3.5 h-3.5" />
@@ -277,11 +285,11 @@ export const BrainBattleGame: React.FC<OriginalGameProps> = ({
               );
             })}
           </div>
-        </>
+        </div>
       )}
 
       {roundOutcome && (
-        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="game-pop-in p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">{roundOutcome}</p>
           <button
             type="button"

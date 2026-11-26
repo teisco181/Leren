@@ -406,6 +406,8 @@ export type AppSection =
   | 'summaries'
   | 'games'
   | 'practice'
+  | 'tests'
+  | 'results'
   | 'tools'
   | 'notebook';
 
@@ -582,3 +584,29 @@ export interface ActiveDesktopReminderToast {
   taskId?: string;
   triggeredAt: number;
 }
+
+// ============================================================================
+// FormulierPro Toetsen & Resultaten
+// ============================================================================
+
+export interface StudyFlowStofPayload {
+  vak: string;
+  titel: string;
+  tekst: string;
+}
+
+export interface TestResult {
+  id: string;
+  ownerId: string;
+  vak: string;
+  titel: string;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  datum: string;
+  vragen: Array<Record<string, string | number | boolean>>;
+  createdAtMs: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

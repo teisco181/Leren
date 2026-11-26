@@ -4,6 +4,7 @@ import {
   Bold,
   Check,
   ChevronRight,
+  ClipboardCheck,
   Code,
   Edit3,
   ExternalLink,
@@ -23,8 +24,9 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import { Folder, StudyItem } from '../types';
+import { Folder, StudyFlowStofPayload, StudyItem } from '../types';
 import { apiPost } from '../lib/apiClient';
+import { buildStofFromStudyItem } from '../lib/formulierPro';
 import {
   createFolder,
   createStudyItem,
@@ -44,6 +46,7 @@ interface FilesViewProps {
   folders: Folder[];
   items: StudyItem[];
   loading: boolean;
+  onStartTest?: (stof: StudyFlowStofPayload) => void;
 }
 
 const FOLDER_COLORS = [
@@ -62,6 +65,7 @@ export const FilesView: React.FC<FilesViewProps> = ({
   folders,
   items,
   loading,
+  onStartTest,
 }) => {
   const [currentFolderId, setCurrentFolderId] = useState<string>('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -654,16 +658,29 @@ export const FilesView: React.FC<FilesViewProps> = ({
                         </div>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmDelete({ kind: 'item', id: item.id, name: item.title })
-                        }
-                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-                        aria-label="Bestand verwijderen"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {onStartTest && (
+                          <button
+                            type="button"
+                            onClick={() => onStartTest(buildStofFromStudyItem(item))}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            aria-label="Maak toets hiervan"
+                            title="Maak toets hiervan"
+                          >
+                            <ClipboardCheck className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDelete({ kind: 'item', id: item.id, name: item.title })
+                          }
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                          aria-label="Bestand verwijderen"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -692,7 +709,31 @@ export const FilesView: React.FC<FilesViewProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onStartTest && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStartTest(
+                        buildStofFromStudyItem(
+                          selectedItem,
+                          selectedItem.type === 'note'
+                            ? {
+                                title: editTitle,
+                                subject: editSubject,
+                                content: editContent,
+                              }
+                            : undefined
+                        )
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5" />
+                    <span>Maak toets hiervan</span>
+                  </button>
+                )}
+
                 {selectedItem.driveUrl && (
                   <a
                     href={selectedItem.driveUrl}

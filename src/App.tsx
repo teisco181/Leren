@@ -1,9 +1,12 @@
 import React, { Component, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Award,
   BookOpen,
   BrainCircuit,
   Calendar,
+  CheckCircle2,
+  ClipboardCheck,
   ExternalLink,
   FolderOpen,
   Gamepad2,
@@ -19,9 +22,11 @@ import {
   Folder,
   ScheduleTask,
   SoloGameSession,
+  StudyFlowStofPayload,
   StudyItem,
   StudySet,
   Summary,
+  TestResult,
   ThemePreference,
   ToolFolder,
 } from './types';
@@ -33,6 +38,8 @@ import {
 } from './lib/firebase';
 import { apiGet } from './lib/apiClient';
 import {
+  createTestResult,
+  deleteTestResult,
   seedDefaultExternalTools,
   subscribeExternalTools,
   subscribeToolFolders,
@@ -42,7 +49,14 @@ import {
   subscribeSoloGameSessions,
   subscribeStudySets,
   subscribeSummaries,
+  subscribeTestResults,
 } from './lib/studyStore';
+import {
+  readLocalTestResults,
+  removeLocalTestResult,
+  saveLocalTestResult,
+  syncLocalTestResults,
+} from './lib/formulierPro';
 import { AuthScreen } from './components/AuthScreen';
 import { JoinMultiplayerView } from './components/JoinMultiplayerView';
 import { MultiplayerGameTab } from './components/multiplayer/MultiplayerGameTab';
@@ -51,6 +65,8 @@ import { FilesView } from './components/FilesView';
 import { SummariesView } from './components/SummariesView';
 import { GamesView } from './components/GamesView';
 import { PracticeView } from './components/PracticeView';
+import { TestsView, PendingTestStof, IncomingTestResultData } from './components/TestsView';
+import { ResultsView } from './components/ResultsView';
 import { ToolsHubView } from './components/ToolsHubView';
 import { NotebookView } from './components/NotebookView';
 import { ThemeSelector } from './components/ThemeSelector';
@@ -106,6 +122,8 @@ const NAV_ITEMS: Array<{
   { id: 'summaries', label: 'Samenvattingen', Icon: BookOpen },
   { id: 'games', label: 'Spelletjes', Icon: Gamepad2 },
   { id: 'practice', label: 'Oefen vragen', Icon: BrainCircuit },
+  { id: 'tests', label: 'Toetsen', Icon: ClipboardCheck },
+  { id: 'results', label: 'Resultaten', Icon: Award },
   { id: 'tools', label: 'Leertools Hub', Icon: ExternalLink },
   { id: 'notebook', label: 'Studie-Notebook', Icon: Sparkles },
 ];
@@ -256,8 +274,12 @@ function StudyFlowRoot() {
   const [soloSessions, setSoloSessions] = useState<SoloGameSession[]>([]);
   const [externalTools, setExternalTools] = useState<ExternalTool[]>([]);
   const [toolFolders, setToolFolders] = useState<ToolFolder[]>([]);
+  const [testResults, setTestResults] = useState<TestResult[]>([]);
+  const [pendingTestStof, setPendingTestStof] = useState<PendingTestStof | null>(null);
+  const [savedResultNotice, setSavedResultNotice] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const seededToolsForRef = useRef<string | null>(null);
+  const savedNoticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!authReady || !user || user.isAnonymous || mpRoomCode) {
@@ -270,6 +292,7 @@ function StudyFlowRoot() {
       setSoloSessions([]);
       setExternalTools([]);
       setToolFolders([]);
+      setTestResults([]);
       setDataLoading(false);
       return;
     }
@@ -287,7 +310,10 @@ function StudyFlowRoot() {
 
     setDataLoading(true);
     const uid = user.uid;
-    let firstLoadPending = 8;
+    // Direct lokale resultaten laden (met prefix studyflow_) voor snelle weergave
+    setTestResults(readLocalTestResults(uid));
+
+    let firstLoadPending = 9;
     const markDone = () => {
       firstLoadPending -= 1;
       if (firstLoadPending <= 0) setDataLoading(false);
@@ -328,6 +354,18 @@ function StudyFlowRoot() {
       }),
       subscribeToolFolders(uid, (d) => {
         setToolFolders(d);
+        markDone();
+      }),
+      subscribeTestResults(uid, (remoteResults) => {
+        // Combineer Firestore-resultaten met eventuele lokale studyflow_-resultaten
+        const localOnly = readLocalTestResults(uid).filter(
+          (loc) => !remoteResults.some((rem) => rem.id === loc.id)
+        );
+        const merged = [...remoteResults, ...localOnly].sort(
+          (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
+        );
+        setTestResults(merged);
+        syncLocalTestResults(uid, merged);
         markDone();
       }),
     ];
@@ -430,7 +468,12 @@ function StudyFlowRoot() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setSection(id)}
+                onClick={() => {
+                  if (id === 'tests') {
+                    setPendingTestStof(null);
+                  }
+                  setSection(id);
+                }}
                 className={`w-full px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-3 transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
@@ -493,6 +536,9 @@ function StudyFlowRoot() {
                   key={id}
                   type="button"
                   onClick={() => {
+                    if (id === 'tests') {
+                      setPendingTestStof(null);
+                    }
                     setSection(id);
                     setMobileMenuOpen(false);
                   }}
@@ -558,7 +604,13 @@ function StudyFlowRoot() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
+        <main
+          className={
+            section === 'tests'
+              ? 'flex-1 w-full min-w-0 p-0'
+              : 'flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto'
+          }
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={section}
@@ -566,6 +618,7 @@ function StudyFlowRoot() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className={section === 'tests' ? 'w-full h-full' : undefined}
             >
               {section === 'dashboard' && (
                 <DashboardView
@@ -584,6 +637,10 @@ function StudyFlowRoot() {
                   folders={folders}
                   items={items}
                   loading={dataLoading}
+                  onStartTest={(stof: StudyFlowStofPayload) => {
+                    setPendingTestStof({ ...stof, key: Date.now() });
+                    setSection('tests');
+                  }}
                 />
               )}
               {section === 'summaries' && (
@@ -593,6 +650,10 @@ function StudyFlowRoot() {
                   items={items}
                   loading={dataLoading}
                   aiEnabled={aiEnabled}
+                  onStartTest={(stof: StudyFlowStofPayload) => {
+                    setPendingTestStof({ ...stof, key: Date.now() });
+                    setSection('tests');
+                  }}
                 />
               )}
               {section === 'games' && (
@@ -618,6 +679,75 @@ function StudyFlowRoot() {
                   loading={dataLoading}
                 />
               )}
+              {section === 'tests' && (
+                <TestsView
+                  pendingStof={pendingTestStof}
+                  onClearPendingStof={() => setPendingTestStof(null)}
+                  onSaveResult={async (incoming: IncomingTestResultData) => {
+                    const createdAtMs = Date.now();
+                    const localId = `res_${createdAtMs}_${Math.random().toString(36).slice(2, 8)}`;
+                    const fallbackRecord: TestResult = {
+                      id: localId,
+                      ownerId: user.uid,
+                      vak: incoming.vak,
+                      titel: incoming.titel,
+                      score: incoming.score,
+                      maxScore: incoming.maxScore,
+                      percentage: incoming.percentage,
+                      datum: incoming.datum,
+                      vragen: incoming.vragen,
+                      createdAtMs,
+                    };
+
+                    saveLocalTestResult(user.uid, fallbackRecord);
+                    setTestResults((prev) =>
+                      [fallbackRecord, ...prev.filter((r) => r.id !== fallbackRecord.id)].sort(
+                        (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
+                      )
+                    );
+
+                    try {
+                      await createTestResult(user.uid, {
+                        id: localId,
+                        ...incoming,
+                        createdAtMs,
+                      });
+                    } catch (err) {
+                      console.error('Firestore opslag van toetsresultaat mislukt, lokaal bewaard:', err);
+                    }
+
+                    setSavedResultNotice(
+                      `Resultaat opgeslagen (${incoming.titel}: ${incoming.score}/${incoming.maxScore})`
+                    );
+                    if (savedNoticeTimerRef.current) {
+                      window.clearTimeout(savedNoticeTimerRef.current);
+                    }
+                    savedNoticeTimerRef.current = window.setTimeout(() => {
+                      setSavedResultNotice(null);
+                    }, 6000);
+                  }}
+                />
+              )}
+              {section === 'results' && (
+                <ResultsView
+                  results={testResults}
+                  loading={dataLoading}
+                  onDeleteResult={async (resultId) => {
+                    const nextLocal = removeLocalTestResult(user.uid, resultId);
+                    setTestResults((prev) => prev.filter((r) => r.id !== resultId));
+                    syncLocalTestResults(user.uid, nextLocal);
+                    try {
+                      await deleteTestResult(user.uid, resultId);
+                    } catch {
+                      // Als het resultaat alleen lokaal stond, is het al verwijderd
+                    }
+                  }}
+                  onGoToTests={() => {
+                    setPendingTestStof(null);
+                    setSection('tests');
+                  }}
+                />
+              )}
               {section === 'tools' && (
                 <ToolsHubView
                   userId={user.uid}
@@ -631,6 +761,46 @@ function StudyFlowRoot() {
           </AnimatePresence>
         </main>
       </div>
+
+      {savedResultNotice && (
+        <div
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 z-50 max-w-sm rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-[#111827] shadow-lg p-4 flex items-start justify-between gap-3"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Resultaat opgeslagen
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                {savedResultNotice.replace(/^Resultaat opgeslagen\s*/, '')}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSavedResultNotice(null);
+                  setSection('results');
+                }}
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                Bekijk resultaten
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSavedResultNotice(null)}
+            className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 shrink-0"
+            aria-label="Melding sluiten"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {showJoinModal && (
         <JoinMultiplayerView

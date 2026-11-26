@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Bomb,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
   SoloGameMode,
 } from '../../lib/gameData';
 import { playGameSound } from '../../lib/gameAudio';
+import { CelebrationParticles } from './GameArenaFrame';
 
 interface ArcadeGamesStageProps {
   mode: SoloGameMode;
@@ -192,8 +194,13 @@ const GravityCometsGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
 
   if (gameOver) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Orbit className="w-10 h-10 text-indigo-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-indigo-400/40 bg-indigo-50/70 dark:bg-indigo-950/30 text-center space-y-4"
+      >
+        <CelebrationParticles active={score > 0} />
+        <Orbit className="w-11 h-11 text-indigo-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Kometenregen afgelopen!
         </h3>
@@ -208,7 +215,7 @@ const GravityCometsGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw verdedigen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
@@ -216,7 +223,7 @@ const GravityCometsGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums">
         <div className="flex items-center gap-2">
-          <Heart className="w-4 h-4 text-red-500" />
+          <Heart className={`w-4 h-4 text-red-500 ${lives === 1 ? 'animate-pulse' : ''}`} />
           <span className="font-semibold text-slate-700 dark:text-slate-300">
             Schilden: {lives} / 3
           </span>
@@ -230,7 +237,8 @@ const GravityCometsGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
       </div>
 
       {/* Space Stage */}
-      <div className="relative h-[300px] w-full rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden select-none">
+      <div className="relative h-[300px] w-full rounded-2xl bg-[#070b1a] border border-indigo-500/35 overflow-hidden select-none shadow-inner">
+        <div className="pointer-events-none absolute inset-0 game-bg-stars opacity-75" />
         {comets.map((c) => {
           const isTarget = targetComet?.uid === c.uid;
           return (
@@ -241,20 +249,25 @@ const GravityCometsGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
                 top: `${c.yPct}%`,
                 transform: 'translate(-50%, 0)',
               }}
-              className={`absolute max-w-[240px] px-3 py-2 rounded-xl border text-xs leading-snug transition-colors ${
+              className={`absolute max-w-[240px] px-3.5 py-2 rounded-xl border text-xs leading-snug transition-colors ${
                 isTarget
-                  ? 'bg-indigo-950/95 border-indigo-400 text-white shadow-lg'
-                  : 'bg-slate-800/90 border-slate-700 text-slate-200'
+                  ? 'bg-indigo-950/95 border-cyan-400 text-white shadow-[0_0_20px_rgba(34,211,238,0.45)]'
+                  : 'bg-slate-800/90 border-slate-600 text-slate-200'
               }`}
             >
+              {isTarget && (
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-0.5">
+                  Doelwit
+                </span>
+              )}
               <span className="block font-medium line-clamp-2">{c.concept.definition}</span>
             </div>
           );
         })}
 
         {/* Planet defense line */}
-        <div className="absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-emerald-950/90 to-transparent border-t border-emerald-500/30 flex items-center justify-center">
-          <span className="text-[11px] font-medium text-emerald-300">
+        <div className="absolute bottom-0 inset-x-0 h-9 bg-gradient-to-t from-emerald-950/95 to-transparent border-t border-emerald-400/50 flex items-center justify-center">
+          <span className="text-[11px] font-semibold text-emerald-300">
             Verdedigingslijn — kies of typ het juiste begrip!
           </span>
         </div>
@@ -374,8 +387,13 @@ const SpeedMatchGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
 
   if (timeLeft === 0) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-amber-400/40 bg-amber-50/70 dark:bg-amber-950/25 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Tijd om! {matches} koppelingen gemaakt
         </h3>
@@ -390,18 +408,18 @@ const SpeedMatchGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
           <RotateCcw className="w-4 h-4" />
           <span>Nieuwe sprint</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between text-xs tabular-nums">
-        <span className="flex items-center gap-1.5 font-mono font-bold text-slate-900 dark:text-slate-100">
+        <span className={`flex items-center gap-1.5 font-mono font-bold ${timeLeft <= 10 ? 'text-red-500 animate-pulse' : 'text-slate-900 dark:text-slate-100'}`}>
           <Timer className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           {timeLeft}s
         </span>
-        <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+        <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
           <Flame className="w-3.5 h-3.5" />
           Combo {combo}x
         </span>
@@ -540,8 +558,13 @@ const TrueFalseBlitzGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: bool
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Zap className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-amber-400/40 bg-amber-50/70 dark:bg-amber-950/25 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Zap className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Waar / Niet Waar Blitz voltooid!
         </h3>
@@ -556,27 +579,33 @@ const TrueFalseBlitzGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: bool
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw spelen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-5">
+    <div className={`max-w-xl mx-auto space-y-5 ${feedback && !feedback.ok ? 'game-shake' : ''}`}>
       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
         <span>Stelling {idx + 1} van {statements.length}</span>
         <div className="flex items-center gap-4">
-          <span className="text-amber-600 dark:text-amber-400">Streak {streak}x</span>
+          <span className="text-amber-600 dark:text-amber-400 font-semibold">Streak {streak}x</span>
           <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{score} ptn</span>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 text-center space-y-3">
+      <motion.div
+        key={idx}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 text-center space-y-3 shadow-sm"
+      >
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">{current.term}</h3>
         <p className="text-xs text-slate-400">betekent volgens de stelling:</p>
         <p className="text-base text-slate-700 dark:text-slate-300 leading-relaxed">
           "{current.shownDef}"
         </p>
-      </div>
+      </motion.div>
 
       <div className="grid grid-cols-2 gap-3">
         <button
@@ -679,8 +708,13 @@ const TyperacerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Rocket className="w-10 h-10 text-indigo-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-indigo-400/40 bg-indigo-50/70 dark:bg-indigo-950/30 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Rocket className="w-11 h-11 text-indigo-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Finish bereikt in {elapsed} seconden!
         </h3>
@@ -695,7 +729,7 @@ const TyperacerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw racen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
@@ -707,16 +741,16 @@ const TyperacerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }
       </div>
 
       {/* Race Track */}
-      <div className="relative h-10 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 flex items-center overflow-hidden">
+      <div className="relative h-12 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 flex items-center overflow-hidden shadow-inner">
         <div
-          className="absolute inset-y-0 left-0 bg-indigo-500/15 transition-transform duration-300"
+          className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500/30 to-cyan-500/30 transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
         <div
-          className="relative z-10 flex items-center gap-1.5 transition-all duration-300"
+          className="relative z-10 flex items-center gap-1.5 transition-all duration-300 game-float"
           style={{ marginLeft: `${Math.min(progressPct, 88)}%` }}
         >
-          <Rocket className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          <Rocket className="w-5 h-5 text-indigo-600 dark:text-cyan-400 rotate-45" />
         </div>
       </div>
 
@@ -826,9 +860,18 @@ const TimeBombGame: React.FC<{
 
   if (status !== 'playing') {
     return (
-      <div className="py-10 text-center space-y-4">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className={`relative overflow-hidden py-10 px-6 rounded-2xl border text-center space-y-4 ${
+          status === 'defused'
+            ? 'border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/30'
+            : 'border-red-400/40 bg-red-50/70 dark:bg-red-950/30'
+        }`}
+      >
+        <CelebrationParticles active={status === 'defused'} />
         <Bomb
-          className={`w-10 h-10 mx-auto ${
+          className={`w-11 h-11 mx-auto game-float ${
             status === 'defused' ? 'text-emerald-500' : 'text-red-500'
           }`}
         />
@@ -848,26 +891,43 @@ const TimeBombGame: React.FC<{
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw proberen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
     <div className="max-w-2xl mx-auto space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums">
+      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums">
         <span
           className={`font-mono text-base font-bold flex items-center gap-1.5 ${
-            seconds <= 8 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
+            seconds <= 8 ? 'text-red-500 animate-pulse' : 'text-slate-900 dark:text-slate-100'
           }`}
         >
-          <Timer className="w-4 h-4" />
+          <Bomb className="w-4 h-4 text-rose-500" />
           {seconds}s (+4s per goed antwoord)
         </span>
-        <span>Draden over: {wires} / 3</span>
-        <span>Module {idx + 1} / {totalModules}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-500 dark:text-slate-400">Draden:</span>
+          {[0, 1, 2].map((w) => (
+            <span
+              key={w}
+              className={`w-5 h-2 rounded-full transition-colors ${
+                w < wires ? 'bg-emerald-500' : 'bg-red-500/40'
+              }`}
+            />
+          ))}
+        </div>
+        <span className="font-semibold">Module {idx + 1} / {totalModules}</span>
       </div>
 
-      <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{current.question}</h3>
+      <motion.h3
+        key={idx}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="text-lg font-bold text-slate-900 dark:text-slate-100"
+      >
+        {current.question}
+      </motion.h3>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {current.options.map((opt, oIdx) => (

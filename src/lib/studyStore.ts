@@ -27,6 +27,7 @@ import {
   GamePlayer,
   MultiplayerMode,
   RoomStatus,
+  TestResult,
 } from '../types';
 
 function makeId(prefix: string): string {
@@ -191,6 +192,23 @@ export function subscribeToolFolders(
         if (ao !== bo) return ao - bo;
         return a.name.localeCompare(b.name, 'nl');
       });
+      onData(list);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, path)
+  );
+}
+
+export function subscribeTestResults(
+  userId: string,
+  onData: (results: TestResult[]) => void
+): Unsubscribe {
+  const path = `users/${userId}/testResults`;
+  const q = query(collection(db, path), where('ownerId', '==', userId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as TestResult));
+      list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
       onData(list);
     },
     (err) => handleFirestoreError(err, OperationType.LIST, path)
@@ -857,6 +875,62 @@ export async function reorderToolFolders(
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+// --- FormulierPro Toetsresultaten CRUD ---
+export async function createTestResult(
+  userId: string,
+  input: {
+    id?: string;
+    vak: string;
+    titel: string;
+    score: number;
+    maxScore: number;
+    percentage: number;
+    datum: string;
+    vragen: Array<Record<string, string | number | boolean>>;
+    createdAtMs?: number;
+  }
+): Promise<TestResult> {
+  const id = (input.id || makeId('res')).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const path = `users/${userId}/testResults/${id}`;
+  const createdAtMs =
+    typeof input.createdAtMs === 'number' && Number.isFinite(input.createdAtMs)
+      ? Math.max(0, Math.round(input.createdAtMs))
+      : Date.now();
+  const payload = {
+    ownerId: userId,
+    vak: (input.vak || 'Algemeen').trim().slice(0, 100) || 'Algemeen',
+    titel: (input.titel || 'Toets').trim().slice(0, 200) || 'Toets',
+    score: Math.max(0, Math.min(Number(input.score) || 0, 100000)),
+    maxScore: Math.max(0, Math.min(Number(input.maxScore) || 0, 100000)),
+    percentage: Math.max(0, Math.min(Math.round(Number(input.percentage) || 0), 100)),
+    datum: (input.datum || new Date().toISOString()).trim().slice(0, 64),
+    vragen: Array.isArray(input.vragen) ? input.vragen.slice(0, 150) : [],
+    createdAtMs,
+  };
+  try {
+    await setDoc(doc(db, path), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      ...payload,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTestResult(userId: string, resultId: string): Promise<void> {
+  const path = `users/${userId}/testResults/${resultId}`;
+  try {
+    await deleteDoc(doc(db, path));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 

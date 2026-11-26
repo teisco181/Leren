@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Eye,
@@ -20,6 +21,7 @@ import {
   SoloGameMode,
 } from '../../lib/gameData';
 import { playGameSound } from '../../lib/gameAudio';
+import { CelebrationParticles } from './GameArenaFrame';
 
 interface PuzzleGamesStageProps {
   mode: SoloGameMode;
@@ -217,15 +219,15 @@ const WordleGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> =
                 return (
                   <div
                     key={colIdx}
-                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-lg border flex items-center justify-center font-mono font-bold text-base select-none ${
+                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-lg border flex items-center justify-center font-mono font-bold text-base select-none transition-transform duration-150 ${
                       st === 'correct'
-                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm game-pop-in'
                         : st === 'present'
-                          ? 'bg-amber-500 border-amber-500 text-white'
+                          ? 'bg-amber-500 border-amber-400 text-white shadow-sm game-pop-in'
                           : st === 'absent'
                             ? 'bg-slate-600 border-slate-600 text-white'
                             : ch
-                              ? 'bg-white dark:bg-[#111827] border-indigo-500 text-slate-900 dark:text-slate-100'
+                              ? 'bg-white dark:bg-[#111827] border-indigo-500 text-slate-900 dark:text-slate-100 scale-105'
                               : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100'
                     }`}
                   >
@@ -243,7 +245,12 @@ const WordleGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> =
       </p>
 
       {status !== 'playing' ? (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-center space-y-3">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-center space-y-3"
+        >
+          <CelebrationParticles active={status === 'won'} />
           <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {status === 'won'
               ? `Gevonden in ${guesses.length} beurten! (${current.term})`
@@ -257,7 +264,7 @@ const WordleGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> =
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Volgende woord</span>
           </button>
-        </div>
+        </motion.div>
       ) : (
         /* On-screen keyboard */
         <div className="space-y-1.5">
@@ -358,19 +365,30 @@ const RocketHangmanGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
         <span>Opgelost: {solvedCount}</span>
       </div>
 
-      {/* Fuel Bar */}
-      <div className="grid grid-cols-6 gap-1.5">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className={`h-2 rounded-full ${
-              i < livesLeft ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-800'
-            }`}
-          />
-        ))}
+      {/* Fuel Bar + Animated Rocket */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-6 gap-1.5">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className={`h-2.5 rounded-full transition-colors duration-300 ${
+                i < livesLeft
+                  ? livesLeft <= 2
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500'
+                  : 'bg-slate-200 dark:bg-slate-800'
+              }`}
+            />
+          ))}
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 text-center space-y-4">
+        <div className="flex justify-center">
+          <div className={`w-11 h-11 rounded-full bg-indigo-500/15 flex items-center justify-center ${won ? 'game-float' : ''}`}>
+            <Rocket className={`w-6 h-6 transition-transform duration-300 ${lost ? 'rotate-180 text-red-500' : 'text-indigo-500 -rotate-45'}`} />
+          </div>
+        </div>
         <p className="text-xs text-slate-600 dark:text-slate-400">
           <strong>Betekenis:</strong> {current.definition}
         </p>
@@ -381,11 +399,11 @@ const RocketHangmanGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
             return (
               <span
                 key={i}
-                className={`w-9 h-11 rounded-lg border-b-2 flex items-center justify-center font-mono text-xl font-bold ${
+                className={`w-9 h-11 rounded-lg border-b-2 flex items-center justify-center font-mono text-xl font-bold transition-all ${
                   lost && !guessed.includes(ch)
                     ? 'border-red-500 text-red-600 dark:text-red-400'
                     : visible
-                      ? 'border-indigo-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-[#111827]'
+                      ? 'border-indigo-500 text-slate-900 dark:text-slate-100 bg-white dark:bg-[#111827] game-pop-in'
                       : 'border-slate-300 dark:border-slate-700 text-transparent bg-white/60 dark:bg-[#111827]/60'
                 }`}
               >
@@ -397,7 +415,12 @@ const RocketHangmanGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
       </div>
 
       {(won || lost) ? (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0F17] flex items-center justify-between gap-3">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0F17] flex items-center justify-between gap-3"
+        >
+          <CelebrationParticles active={won} />
           <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {won ? `Raket gered! (${current.term})` : `Brandstof op! Het begrip was: ${current.term}`}
           </p>
@@ -411,7 +434,7 @@ const RocketHangmanGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boole
           >
             Volgend woord
           </button>
-        </div>
+        </motion.div>
       ) : (
         <div className="flex flex-wrap justify-center gap-1.5">
           {ALPHABET.map((l) => {
@@ -532,10 +555,10 @@ const AnagramGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
               key={tile.id}
               type="button"
               onClick={() => unpickTile(tile)}
-              className={`w-10 h-10 rounded-lg font-mono font-bold text-base border ${
+              className={`game-pop-in w-10 h-10 rounded-lg font-mono font-bold text-base border shadow-xs ${
                 solved
-                  ? 'bg-emerald-600 border-emerald-600 text-white'
-                  : 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700'
+                  ? 'bg-emerald-600 border-emerald-500 text-white'
+                  : 'bg-indigo-600 border-indigo-500 text-white hover:bg-indigo-700'
               }`}
             >
               {tile.ch}
@@ -553,7 +576,7 @@ const AnagramGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
                 key={tile.id}
                 type="button"
                 onClick={() => pickTile(tile)}
-                className="w-10 h-10 rounded-lg font-mono font-bold text-base bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 hover:border-indigo-500 text-slate-900 dark:text-slate-100"
+                className="w-10 h-10 rounded-lg font-mono font-bold text-base bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:-translate-y-0.5 text-slate-900 dark:text-slate-100 shadow-xs transition-all"
               >
                 {tile.ch}
               </button>
@@ -571,7 +594,12 @@ const AnagramGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
           </div>
         </div>
       ) : (
-        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 flex items-center justify-between">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 flex items-center justify-between"
+        >
+          <CelebrationParticles />
           <span className="text-sm font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
             Goed opgelost: {current.term}
@@ -583,7 +611,7 @@ const AnagramGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
           >
             Volgende
           </button>
-        </div>
+        </motion.div>
       )}
     </div>
   );
@@ -737,10 +765,15 @@ const WordSearchGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
         </div>
 
         {allFound && (
-          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-            <Trophy className="w-4 h-4 shrink-0" />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="relative overflow-hidden p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2"
+          >
+            <CelebrationParticles />
+            <Trophy className="w-4 h-4 shrink-0 game-float" />
             <span>Alle verborgen begrippen gevonden!</span>
-          </div>
+          </motion.div>
         )}
 
         <div className="space-y-2">
@@ -856,8 +889,13 @@ const DominoChainGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean
       </div>
 
       {finished ? (
-        <div className="py-8 text-center space-y-4">
-          <Sparkles className="w-10 h-10 text-emerald-500 mx-auto" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden py-8 px-6 rounded-2xl border border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/25 text-center space-y-4"
+        >
+          <CelebrationParticles />
+          <Sparkles className="w-11 h-11 text-emerald-500 mx-auto game-float" />
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Kettingreactie compleet ({mistakes} fouten)!
           </h3>
@@ -869,7 +907,7 @@ const DominoChainGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean
             <RotateCcw className="w-4 h-4" />
             <span>Nieuwe ketting</span>
           </button>
-        </div>
+        </motion.div>
       ) : (
         <div className="space-y-3">
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">

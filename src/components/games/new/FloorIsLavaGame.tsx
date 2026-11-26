@@ -292,8 +292,9 @@ export const FloorIsLavaGame: React.FC<OriginalGameProps> = ({
           </span>
         </div>
 
-        <div className="relative h-[340px] w-full rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden select-none">
-          <div className="absolute top-2 inset-x-0 text-center text-[11px] font-bold text-emerald-300 z-10">
+        <div className="relative h-[340px] w-full rounded-2xl bg-[#120d1d] border border-orange-500/35 overflow-hidden select-none shadow-inner">
+          <div className="pointer-events-none absolute inset-0 game-bg-stars opacity-60" />
+          <div className="absolute top-2 inset-x-0 text-center text-[11px] font-bold text-emerald-300 z-10 drop-shadow">
             FINISH PLATFORM ↑
           </div>
 
@@ -307,10 +308,10 @@ export const FloorIsLavaGame: React.FC<OriginalGameProps> = ({
               }}
               className={`absolute h-3.5 rounded-full transition-colors ${
                 p.id === 7 && p.unlocked
-                  ? 'bg-emerald-400 border border-emerald-200 shadow-md'
+                  ? 'bg-emerald-400 border border-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.75)]'
                   : p.unlocked
-                    ? 'bg-slate-200 border border-white'
-                    : 'bg-slate-700/40 border border-dashed border-orange-400/60'
+                    ? 'bg-gradient-to-r from-slate-100 to-slate-300 border border-white shadow-[0_3px_10px_rgba(255,255,255,0.25)]'
+                    : 'bg-slate-800/45 border border-dashed border-orange-400/70'
               }`}
             />
           ))}
@@ -321,15 +322,17 @@ export const FloorIsLavaGame: React.FC<OriginalGameProps> = ({
               bottom: `${player.y}%`,
               transform: 'translate(-50%, 0)',
             }}
-            className="absolute w-6 h-7 rounded-lg bg-indigo-500 border-2 border-white shadow-md flex items-center justify-center text-[10px] font-bold text-white z-20"
+            className="absolute w-7 h-8 rounded-xl bg-gradient-to-b from-indigo-400 to-indigo-600 border-2 border-white shadow-[0_0_14px_rgba(99,102,241,0.7)] flex items-center justify-center text-xs font-bold text-white z-20"
           >
             ★
           </div>
 
           <div
             style={{ height: `${Math.min(100, lavaHeight)}%` }}
-            className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-red-700 via-orange-600 to-amber-500/90 border-t-2 border-amber-300 z-30"
-          />
+            className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-red-800 via-orange-600 to-amber-400/95 border-t-2 border-amber-200 shadow-[0_-8px_24px_rgba(249,115,22,0.55)] z-30"
+          >
+            <div className="game-wave-motion h-2 w-[110%] -ml-[5%] bg-gradient-to-r from-amber-300/60 via-yellow-200/70 to-amber-300/60 opacity-80" />
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2">

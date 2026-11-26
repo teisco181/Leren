@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Copy,
   Edit3,
   FileText,
@@ -21,11 +22,13 @@ import {
   KeyTerm,
   QuizQuestion,
   SelfTestQuestion,
+  StudyFlowStofPayload,
   StudyItem,
   Summary,
   SummaryKind,
 } from '../types';
 import { createSummary, deleteSummary, updateSummary } from '../lib/studyStore';
+import { buildStofFromSummary } from '../lib/formulierPro';
 import {
   formatQuizLinesForTabEditor,
   formatWordlistLinesForTabEditor,
@@ -43,6 +46,7 @@ interface SummariesViewProps {
   items: StudyItem[];
   loading: boolean;
   aiEnabled?: boolean;
+  onStartTest?: (stof: StudyFlowStofPayload) => void;
 }
 
 type ManualCreateTab = 'quiz' | 'wordlist' | 'summary';
@@ -141,6 +145,7 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
   items,
   loading,
   aiEnabled = false,
+  onStartTest,
 }) => {
   const [selectedSubject, setSelectedSubject] = useState<string>('Alle');
   const [activeSummaryId, setActiveSummaryId] = useState<string | null>(null);
@@ -594,6 +599,17 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
                     </p>
                   </button>
                   <div className="flex items-center gap-0.5 shrink-0">
+                    {onStartTest && (
+                      <button
+                        type="button"
+                        onClick={() => onStartTest(buildStofFromSummary(sum))}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+                        aria-label="Maak toets hiervan"
+                        title="Maak toets hiervan"
+                      >
+                        <ClipboardCheck className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditModal(sum)}
@@ -636,14 +652,26 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
                   </h2>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => openEditModal(activeSummary)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Bewerken</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onStartTest && (
+                    <button
+                      type="button"
+                      onClick={() => onStartTest(buildStofFromSummary(activeSummary))}
+                      className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      <span>Maak toets hiervan</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(activeSummary)}
+                    className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Bewerken</span>
+                  </button>
+                </div>
               </div>
 
               {activeSummary.content.trim() && <MarkdownView content={activeSummary.content} />}

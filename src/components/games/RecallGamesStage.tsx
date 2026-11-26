@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Box,
   CheckCircle2,
@@ -23,6 +24,7 @@ import {
   SoloGameMode,
 } from '../../lib/gameData';
 import { playGameSound } from '../../lib/gameAudio';
+import { CelebrationParticles } from './GameArenaFrame';
 
 interface RecallGamesStageProps {
   mode: SoloGameMode;
@@ -153,8 +155,13 @@ const LeitnerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
       </div>
 
       {allMastered ? (
-        <div className="py-10 text-center space-y-4">
-          <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden py-10 px-6 rounded-2xl border border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/30 text-center space-y-4"
+        >
+          <CelebrationParticles />
+          <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Alle {concepts.length} begrippen zitten in Doos 4!
           </h3>
@@ -172,7 +179,7 @@ const LeitnerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
             <RotateCcw className="w-4 h-4" />
             <span>Opnieuw spelen</span>
           </button>
-        </div>
+        </motion.div>
       ) : (
         current && (
           <div className="space-y-4">
@@ -181,7 +188,13 @@ const LeitnerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
               <span>Nog in omloop: {queue.length}</span>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-7 text-center space-y-4 min-h-[210px] flex flex-col items-center justify-center">
+            <motion.div
+              key={`${current.id}-${moves}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-7 text-center space-y-4 min-h-[210px] flex flex-col items-center justify-center shadow-sm"
+            >
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Begrip
               </span>
@@ -190,7 +203,7 @@ const LeitnerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
               </h3>
 
               {revealed ? (
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 w-full space-y-1">
+                <div className="game-pop-in pt-4 border-t border-slate-200 dark:border-slate-800 w-full space-y-1">
                   <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
                     Betekenis
                   </span>
@@ -211,7 +224,7 @@ const LeitnerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
                   <span>Antwoord tonen</span>
                 </button>
               )}
-            </div>
+            </motion.div>
 
             {revealed && (
               <div className="grid grid-cols-2 gap-3">
@@ -227,7 +240,7 @@ const LeitnerGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> 
                   onClick={() => handleGrade(true)}
                   className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
                 >
-                  Geweeten! (+1 doos)
+                  Geweten! (+1 doos)
                 </button>
               </div>
             )}
@@ -303,8 +316,13 @@ const TypeRecallGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/30 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Typ &amp; Toets afgerond!
         </h3>
@@ -319,12 +337,12 @@ const TypeRecallGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw spelen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-5">
+    <div className={`max-w-xl mx-auto space-y-5 ${status === 'wrong' ? 'game-shake' : ''}`}>
       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
         <span>Vraag {idx + 1} van {deck.length}</span>
         <div className="flex items-center gap-4">
@@ -524,8 +542,13 @@ const ClozeGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> = 
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-indigo-400/40 bg-indigo-50/70 dark:bg-indigo-950/30 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Alle gaten ingevuld!
         </h3>
@@ -540,12 +563,12 @@ const ClozeGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }> = 
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw spelen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
+    <div className={`max-w-2xl mx-auto space-y-5 ${chosen !== null && chosen !== current.missingWord ? 'game-shake' : ''}`}>
       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
         <span>Zin {idx + 1} van {rounds.length}</span>
         <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{score} ptn</span>
@@ -683,8 +706,13 @@ const ConfidenceBetGame: React.FC<{
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-indigo-400/40 bg-indigo-50/70 dark:bg-indigo-950/30 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Zekerheidswedloop voltooid!
         </h3>
@@ -704,12 +732,12 @@ const ConfidenceBetGame: React.FC<{
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw spelen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
+    <div className={`max-w-2xl mx-auto space-y-5 ${chosen !== null && chosen !== current.correctIndex ? 'game-shake' : ''}`}>
       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
         <span>Vraag {idx + 1} van {questions.length}</span>
         <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
@@ -853,8 +881,13 @@ const FeynmanCheckGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolea
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Sparkles className="w-10 h-10 text-indigo-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-indigo-400/40 bg-indigo-50/70 dark:bg-indigo-950/30 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Sparkles className="w-11 h-11 text-indigo-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Feynman-Check voltooid!
         </h3>
@@ -869,7 +902,7 @@ const FeynmanCheckGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolea
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw oefenen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 

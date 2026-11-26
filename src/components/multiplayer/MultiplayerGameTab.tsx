@@ -33,6 +33,9 @@ import { ThemeSelector } from '../ThemeSelector';
 import { ConfirmModal } from '../ConfirmModal';
 import { MP_AVATARS, MP_GAME_CATALOG } from './mpCatalog';
 import { MpGameWorlds } from './games/MpGameWorlds';
+import { useGameSkin } from '../../hooks/useGameSkin';
+import { GameArenaFrame } from '../games/GameArenaFrame';
+import { GameSkinSelector } from '../games/GameSkinSelector';
 
 interface MultiplayerGameTabProps {
   roomCode: string;
@@ -97,6 +100,7 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [endingRoom, setEndingRoom] = useState(false);
   const [startingRoom, setStartingRoom] = useState(false);
+  const { skinId, skin, setSkinId } = useGameSkin();
 
   // Wait for Firebase auth
   useEffect(() => {
@@ -658,6 +662,7 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
               <span className="hidden sm:inline">{soundEnabled ? 'Geluid' : 'Gedempt'}</span>
             </button>
 
+            <GameSkinSelector skinId={skinId} onChange={setSkinId} compact />
             <ThemeSelector value={themePreference} onChange={onChangeTheme} compact />
 
             {isHost && (
@@ -717,25 +722,29 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left 8 cols: Interactive Game World */}
           <div className="lg:col-span-8">
-            {snapshot.status === 'lobby' ? (
-              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
-                <Sparkles className="w-8 h-8 text-indigo-500 mx-auto" />
-                <h3 className="text-lg font-bold">De spelwereld staat klaar!</h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                  Zodra {snapshot.hostName} op <strong>Spel starten</strong> drukt verschijnen de interactieve opdrachten en speelborden van {gameMeta?.title}.
-                </p>
-              </div>
-            ) : (
-              <MpGameWorlds
-                snapshot={snapshot}
-                myPlayer={myPlayer}
-                challenges={challenges}
-                answeredIds={answeredIds}
-                busyAction={busyAction}
-                onAnswerChallenge={handleAnswerChallenge}
-                onAction={handleWorldAction}
-              />
-            )}
+            <GameArenaFrame skin={skin}>
+              {snapshot.status === 'lobby' ? (
+                <div className="py-10 text-center space-y-3">
+                  <Sparkles className="w-9 h-9 text-indigo-500 mx-auto game-float" />
+                  <h3 className={`text-lg font-bold ${skin.titleTextClass}`}>
+                    De spelwereld staat klaar!
+                  </h3>
+                  <p className={`text-xs max-w-md mx-auto leading-relaxed ${skin.mutedTextClass}`}>
+                    Zodra {snapshot.hostName} op <strong>Spel starten</strong> drukt verschijnen de interactieve opdrachten en speelborden van {gameMeta?.title}.
+                  </p>
+                </div>
+              ) : (
+                <MpGameWorlds
+                  snapshot={snapshot}
+                  myPlayer={myPlayer}
+                  challenges={challenges}
+                  answeredIds={answeredIds}
+                  busyAction={busyAction}
+                  onAnswerChallenge={handleAnswerChallenge}
+                  onAction={handleWorldAction}
+                />
+              )}
+            </GameArenaFrame>
           </div>
 
           {/* Right 4 cols: Live Team Standings & Activity Feed */}

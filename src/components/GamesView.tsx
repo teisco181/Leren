@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -9,9 +10,11 @@ import {
   History,
   Layers,
   Lock,
+  Palette,
   Play,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Timer,
   Trash2,
   Trophy,
@@ -62,6 +65,9 @@ import {
   OriginalGameMode,
   OriginalGamesStage,
 } from './games/new/OriginalGamesStage';
+import { useGameSkin } from '../hooks/useGameSkin';
+import { CelebrationParticles, GameArenaFrame } from './games/GameArenaFrame';
+import { GameSkinSelector } from './games/GameSkinSelector';
 
 interface GamesViewProps {
   userId: string;
@@ -213,6 +219,10 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const [quizStreak, setQuizStreak] = useState(0);
   const [quizChosen, setQuizChosen] = useState<number | null>(null);
   const [quizFinished, setQuizFinished] = useState(false);
+  const [quizShake, setQuizShake] = useState(false);
+  const [quizPopup, setQuizPopup] = useState<{ key: number; pts: number } | null>(null);
+
+  const { skinId, skin, setSkinId } = useGameSkin();
 
   const playableSummaries = useMemo(() => {
     const needle = listSearch.trim().toLowerCase();
@@ -468,11 +478,15 @@ export const GamesView: React.FC<GamesViewProps> = ({
       playGameSound('correct', soundEnabled);
       const nextStreak = quizStreak + 1;
       const multiplier = nextStreak >= 4 ? 3 : nextStreak >= 3 ? 2 : nextStreak >= 2 ? 1.5 : 1;
+      const gained = Math.round(100 * multiplier);
       setQuizStreak(nextStreak);
-      setQuizScore((s) => s + Math.round(100 * multiplier));
+      setQuizScore((s) => s + gained);
+      setQuizPopup({ key: Date.now(), pts: gained });
     } else {
       playGameSound('wrong', soundEnabled);
       setQuizStreak(0);
+      setQuizShake(true);
+      window.setTimeout(() => setQuizShake(false), 380);
     }
   };
 
@@ -546,11 +560,32 @@ export const GamesView: React.FC<GamesViewProps> = ({
         />
       ) : (
         <div className="space-y-8">
+          {/* Skin Switcher Bar for All Games */}
+          <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs"
+                style={{ backgroundColor: skin.accentHex }}
+              >
+                <Palette className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Spelskin: {skin.name}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Geldt voor alle 41 spellen — kies jouw favoriete arena-stijl en wissel op elk moment.
+                </p>
+              </div>
+            </div>
+            <GameSkinSelector skinId={skinId} onChange={setSkinId} compact />
+          </div>
+
           {/* Active Stage for 10 Original Games */}
           {activeOriginalMode && activeOriginalMeta && activeMaterial && (
             <section
               ref={stageRef}
-              className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6 shadow-xs"
+              className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 sm:p-7 space-y-5 shadow-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                 <div className="space-y-0.5">
@@ -602,327 +637,429 @@ export const GamesView: React.FC<GamesViewProps> = ({
 
           {/* Active Stage for 23 Library Games */}
           {soloMode && activeStudySet && activeGameMeta && (
-            <section
-              ref={stageRef}
-              className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                    {activeGameMeta.categoryLabel} · {activeGameMeta.title}
-                  </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                    {activeStudySet.title}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Waarom dit helpt: {activeGameMeta.retentionTip}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setSoundEnabled((s) => !s)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    {soundEnabled ? (
-                      <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                    ) : (
-                      <VolumeX className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                    <span>{soundEnabled ? 'Geluid aan' : 'Gedempt'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSoloMode(null)}
-                    className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-                  >
-                    Spel sluiten
-                  </button>
-                </div>
-              </div>
-
-              {/* 1. FLASHCARDS */}
-              {soloMode === 'flashcards' && (
-                <div className="max-w-xl mx-auto space-y-6">
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    <span>Beheerst: {fcKnown.length} / {activeStudySet.flashcards.length}</span>
-                    <span>Nog te oefenen: {fcQueue.length}</span>
+            <section ref={stageRef}>
+              <GameArenaFrame skin={skin} className="space-y-6">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-4 border-b pb-4 ${
+                    skin.isDarkArena ? 'border-white/15' : 'border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <p
+                      className={`text-xs font-semibold ${
+                        skin.isDarkArena ? 'text-white/80' : 'text-indigo-600 dark:text-indigo-400'
+                      }`}
+                    >
+                      {activeGameMeta.categoryLabel} · {activeGameMeta.title}
+                    </p>
+                    <h2 className={`text-lg font-bold ${skin.titleTextClass}`}>
+                      {activeStudySet.title}
+                    </h2>
+                    <p className={`text-xs ${skin.mutedTextClass}`}>
+                      Waarom dit helpt: {activeGameMeta.retentionTip}
+                    </p>
                   </div>
 
-                  {fcQueue.length === 0 ? (
-                    <div className="py-10 text-center space-y-4">
-                      <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-                      <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                        Alle {activeStudySet.flashcards.length} kaarten uit jouw bronnen afgerond!
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => startFlashcards(activeStudySet)}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                        <span>Opnieuw oefenen</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div
-                        onClick={() => setFcFlipped((f) => !f)}
-                        className="perspective-1000 cursor-pointer select-none"
-                      >
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <GameSkinSelector
+                      skinId={skinId}
+                      onChange={setSkinId}
+                      compact
+                      onDark={skin.isDarkArena}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSoundEnabled((s) => !s)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 whitespace-nowrap ${
+                        skin.isDarkArena
+                          ? 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {soundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                      )}
+                      <span>{soundEnabled ? 'Geluid aan' : 'Gedempt'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSoloMode(null)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap ${
+                        skin.isDarkArena
+                          ? 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      Spel sluiten
+                    </button>
+                  </div>
+                </div>
+
+                {/* 1. FLASHCARDS */}
+                {soloMode === 'flashcards' && (
+                  <div className="max-w-xl mx-auto space-y-6">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-300 tabular-nums">
+                        <span>Beheerst: {fcKnown.length} / {activeStudySet.flashcards.length}</span>
+                        <span>Nog te oefenen: {fcQueue.length}</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                         <div
-                          className={`relative min-h-[240px] w-full transition-transform duration-500 transform-style-3d ${
-                            fcFlipped ? 'rotate-y-180' : ''
-                          }`}
-                        >
-                          <div className="absolute inset-0 backface-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-8 flex flex-col items-center justify-center text-center">
-                            <span className="text-xs font-medium text-slate-400 mb-3">
-                              Vraag / Begrip (klik om te draaien)
-                            </span>
-                            <p className="text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                              {activeStudySet.flashcards[fcQueue[0]].front}
-                            </p>
-                            {activeStudySet.flashcards[fcQueue[0]].sourceTitle && (
-                              <span className="mt-4 text-[11px] text-slate-500">
-                                Bron: {activeStudySet.flashcards[fcQueue[0]].sourceTitle} ·{' '}
-                                {activeStudySet.flashcards[fcQueue[0]].sourceSection || 'Brontekst'}
-                              </span>
-                            )}
-                          </div>
-                          <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/40 p-8 flex flex-col items-center justify-center text-center">
-                            <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400 mb-3">
-                              Antwoord
-                            </span>
-                            <p className="text-base font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
-                              {activeStudySet.flashcards[fcQueue[0]].back}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playGameSound('wrong', soundEnabled);
-                            const [current, ...rest] = fcQueue;
-                            setFcQueue([...rest, current]);
-                            setFcFlipped(false);
+                          className="h-full bg-emerald-500 transition-all duration-300"
+                          style={{
+                            width: `${
+                              activeStudySet.flashcards.length > 0
+                                ? Math.round((fcKnown.length / activeStudySet.flashcards.length) * 100)
+                                : 0
+                            }%`,
                           }}
-                          className="py-3 px-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-sm font-semibold hover:bg-amber-100 dark:hover:bg-amber-950/50"
-                        >
-                          Nog eens oefenen
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playGameSound('correct', soundEnabled);
-                            const [current, ...rest] = fcQueue;
-                            setFcKnown((k) => [...k, current]);
-                            setFcQueue(rest);
-                            setFcFlipped(false);
-                          }}
-                          className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
-                        >
-                          Weet ik!
-                        </button>
+                        />
                       </div>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* 2. MEMORY */}
-              {soloMode === 'memory' && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                    <span className="flex items-center gap-1.5 font-mono">
-                      <Timer className="w-4 h-4" />
-                      {memSeconds}s
-                    </span>
-                    <span>Gevonden paren: {memMatched.length} / {Math.min(activeStudySet.pairs.length, 6)}</span>
-                    <span>Pogingen: {memAttempts}</span>
-                  </div>
-
-                  {memMatched.length === Math.min(activeStudySet.pairs.length, 6) && memCards.length > 0 ? (
-                    <div className="py-10 text-center space-y-4">
-                      <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
-                      <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                        Alles gekoppeld in {memSeconds} seconden ({memAttempts} pogingen)!
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => startMemory(activeStudySet)}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                        <span>Nog een keer</span>
-                      </button>
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                      {memCards.map((card, idx) => {
-                        const isMatched = memMatched.includes(card.pairId);
-                        const isPicked = memPicked.includes(idx);
-                        return (
-                          <button
-                            key={card.key}
-                            type="button"
-                            disabled={isMatched}
-                            onClick={() => handlePickMemoryCard(idx)}
-                            className={`min-h-[96px] p-3.5 rounded-xl border text-left text-xs leading-relaxed transition-all ${
-                              isMatched
-                                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 opacity-50'
-                                : isPicked
-                                  ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-900 dark:text-indigo-200'
-                                  : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+
+                    {fcQueue.length === 0 ? (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/30 text-center space-y-4"
+                      >
+                        <CelebrationParticles />
+                        <CheckCircle2 className="w-11 h-11 text-emerald-500 mx-auto game-float" />
+                        <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                          Alle {activeStudySet.flashcards.length} kaarten uit jouw bronnen afgerond!
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => startFlashcards(activeStudySet)}
+                          className={`px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 ${skin.primaryBtnClass}`}
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Opnieuw oefenen</span>
+                        </button>
+                      </motion.div>
+                    ) : (
+                      <>
+                        <div
+                          key={fcQueue[0]}
+                          onClick={() => {
+                            playGameSound('click', soundEnabled);
+                            setFcFlipped((f) => !f);
+                          }}
+                          className="perspective-1000 cursor-pointer select-none game-pop-in"
+                        >
+                          <div
+                            className={`relative min-h-[250px] w-full transition-transform duration-500 transform-style-3d ${
+                              fcFlipped ? 'rotate-y-180' : ''
                             }`}
                           >
-                            <span className="block text-[10px] font-medium text-slate-400 mb-1">
-                              {card.kind === 'term' ? 'Begrip' : 'Definitie'}
-                            </span>
-                            <span className="font-medium text-slate-900 dark:text-slate-100">
-                              {card.label}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 3. QUIZ BATTLE SOLO */}
-              {soloMode === 'quiz' && activeStudySet.questions.length > 0 && (
-                <div className="max-w-2xl mx-auto space-y-6">
-                  {quizFinished ? (
-                    <div className="py-8 text-center space-y-4">
-                      <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
-                      <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                        Quiz Battle voltooid!
-                      </h3>
-                      <p className="font-mono text-2xl font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
-                        Eindscore: {quizScore} punten
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => startQuizBattle(activeStudySet)}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                        <span>Opnieuw spelen</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                        <span>
-                          Vraag {quizIdx + 1} van {activeStudySet.questions.length}
-                        </span>
-                        <div className="flex items-center gap-4">
-                          <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                            <Flame className="w-3.5 h-3.5" />
-                            Streak {quizStreak}x
-                          </span>
-                          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                            {quizScore} ptn
-                          </span>
+                            <div className="absolute inset-0 backface-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 flex flex-col items-center justify-center text-center shadow-md">
+                              <span className="text-xs font-medium text-slate-400 mb-3">
+                                Vraag / Begrip (klik om om te draaien)
+                              </span>
+                              <p className="text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                                {activeStudySet.flashcards[fcQueue[0]].front}
+                              </p>
+                              {activeStudySet.flashcards[fcQueue[0]].sourceTitle && (
+                                <span className="mt-4 text-[11px] text-slate-500 dark:text-slate-400">
+                                  Bron: {activeStudySet.flashcards[fcQueue[0]].sourceTitle} ·{' '}
+                                  {activeStudySet.flashcards[fcQueue[0]].sourceSection || 'Brontekst'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl border-2 border-indigo-400 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-950/70 p-8 flex flex-col items-center justify-center text-center shadow-md">
+                              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 mb-3">
+                                Antwoord
+                              </span>
+                              <p className="text-base font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
+                                {activeStudySet.flashcards[fcQueue[0]].back}
+                              </p>
+                            </div>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playGameSound('wrong', soundEnabled);
+                              const [current, ...rest] = fcQueue;
+                              setFcQueue([...rest, current]);
+                              setFcFlipped(false);
+                            }}
+                            className="py-3 px-4 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-sm font-semibold hover:bg-amber-100 dark:hover:bg-amber-950/60"
+                          >
+                            Nog eens oefenen
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playGameSound('correct', soundEnabled);
+                              const [current, ...rest] = fcQueue;
+                              setFcKnown((k) => [...k, current]);
+                              setFcQueue(rest);
+                              setFcFlipped(false);
+                            }}
+                            className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-[0_3px_0_0_#047857]"
+                          >
+                            Weet ik!
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* 2. MEMORY (met 3D draaiende kaarten) */}
+                {soloMode === 'memory' && (
+                  <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                      <span className="flex items-center gap-1.5 font-mono font-bold">
+                        <Timer className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+                        {memSeconds}s
+                      </span>
+                      <span>Gevonden paren: {memMatched.length} / {Math.min(activeStudySet.pairs.length, 6)}</span>
+                      <span>Pogingen: {memAttempts}</span>
+                    </div>
+
+                    {memMatched.length === Math.min(activeStudySet.pairs.length, 6) && memCards.length > 0 ? (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.94 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-amber-400/40 bg-amber-50/70 dark:bg-amber-950/25 text-center space-y-4"
+                      >
+                        <CelebrationParticles />
+                        <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
                         <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                          {activeStudySet.questions[quizIdx].question}
+                          Alles gekoppeld in {memSeconds} seconden ({memAttempts} pogingen)!
                         </h3>
-                        {activeStudySet.questions[quizIdx].sourceTitle && (
-                          <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                            <BookOpen className="w-3.5 h-3.5" />
-                            <span>
-                              Bron: {activeStudySet.questions[quizIdx].sourceTitle} ·{' '}
-                              {activeStudySet.questions[quizIdx].sourceSection || 'Brontekst'}
-                            </span>
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {activeStudySet.questions[quizIdx].options.map((opt, idx) => {
-                          const isRight = idx === activeStudySet.questions[quizIdx].correctIndex;
-                          const isPicked = quizChosen === idx;
-                          const reveal = quizChosen !== null;
+                        <button
+                          type="button"
+                          onClick={() => startMemory(activeStudySet)}
+                          className={`px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 ${skin.primaryBtnClass}`}
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Nog een keer</span>
+                        </button>
+                      </motion.div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {memCards.map((card, idx) => {
+                          const isMatched = memMatched.includes(card.pairId);
+                          const isPicked = memPicked.includes(idx);
+                          const isFlipped = isPicked || isMatched;
                           return (
                             <button
-                              key={idx}
+                              key={card.key}
                               type="button"
-                              disabled={reveal}
-                              onClick={() => handleQuizAnswer(idx)}
-                              className={`p-4 rounded-xl border text-left text-sm font-medium flex items-start justify-between gap-2 transition-colors ${
-                                !reveal
-                                  ? 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-500'
-                                  : isRight
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-900 dark:text-emerald-200'
-                                    : isPicked
-                                      ? 'bg-red-50 dark:bg-red-950/40 border-red-500 text-red-900 dark:text-red-200'
-                                      : 'bg-slate-50/50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 text-slate-400'
-                              }`}
+                              disabled={isMatched}
+                              onClick={() => handlePickMemoryCard(idx)}
+                              className="perspective-1000 h-28 sm:h-32 w-full text-left focus:outline-none"
                             >
-                              <span>{opt}</span>
-                              {reveal && isRight && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
-                              {reveal && isPicked && !isRight && <XCircle className="w-4 h-4 text-red-600 shrink-0" />}
+                              <div
+                                className={`relative h-full w-full transition-transform duration-500 transform-style-3d ${
+                                  isFlipped ? 'rotate-y-180' : ''
+                                }`}
+                              >
+                                <div
+                                  className={`absolute inset-0 backface-hidden rounded-xl border flex flex-col items-center justify-center gap-1 ${skin.optionClass}`}
+                                >
+                                  <Sparkles
+                                    className="w-5 h-5 opacity-75"
+                                    style={{ color: skin.accentHex }}
+                                  />
+                                  <span className="text-[11px] font-semibold opacity-75">
+                                    {card.kind === 'term' ? 'Begrip' : 'Definitie'}
+                                  </span>
+                                </div>
+                                <div
+                                  className={`absolute inset-0 backface-hidden rotate-y-180 rounded-xl border p-3 flex flex-col justify-between overflow-hidden ${
+                                    isMatched
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+                                      : 'bg-white dark:bg-slate-900 border-indigo-500 text-slate-900 dark:text-slate-100'
+                                  }`}
+                                >
+                                  <span className="block text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                                    {card.kind === 'term' ? 'Begrip' : 'Definitie'}
+                                  </span>
+                                  <span className="text-xs font-medium leading-snug line-clamp-4">
+                                    {card.label}
+                                  </span>
+                                </div>
+                              </div>
                             </button>
                           );
                         })}
                       </div>
+                    )}
+                  </div>
+                )}
 
-                      {quizChosen !== null && (
-                        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                          <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                            {quizChosen === activeStudySet.questions[quizIdx].correctIndex
-                              ? 'Goed beantwoord!'
-                              : 'Uitleg uit jouw geselecteerde bron:'}
-                          </p>
-                          <p className="text-sm text-slate-600 dark:text-slate-400">
-                            {activeStudySet.questions[quizIdx].explanation}
-                          </p>
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (quizIdx + 1 >= activeStudySet.questions.length) {
-                                  setQuizFinished(true);
-                                } else {
-                                  setQuizIdx((i) => i + 1);
-                                  setQuizChosen(null);
-                                }
+                {/* 3. QUIZ BATTLE SOLO */}
+                {soloMode === 'quiz' && activeStudySet.questions.length > 0 && (
+                  <div className={`max-w-2xl mx-auto space-y-6 ${quizShake ? 'game-shake' : ''}`}>
+                    {quizFinished ? (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.94 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-indigo-400/40 bg-indigo-50/60 dark:bg-indigo-950/30 text-center space-y-4"
+                      >
+                        <CelebrationParticles />
+                        <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
+                        <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                          Quiz Battle voltooid!
+                        </h3>
+                        <p className="font-mono text-2xl font-bold tabular-nums text-indigo-600 dark:text-indigo-300">
+                          Eindscore: {quizScore} punten
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => startQuizBattle(activeStudySet)}
+                          className={`px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 ${skin.primaryBtnClass}`}
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Opnieuw spelen</span>
+                        </button>
+                      </motion.div>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          <div className="relative flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-300 tabular-nums">
+                            <span>
+                              Vraag {quizIdx + 1} van {activeStudySet.questions.length}
+                            </span>
+                            <div className="flex items-center gap-4">
+                              <span className="flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                                <Flame className="w-3.5 h-3.5" />
+                                Streak {quizStreak}x
+                              </span>
+                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-300">
+                                {quizScore} ptn
+                              </span>
+                            </div>
+                            {quizPopup && (
+                              <span
+                                key={quizPopup.key}
+                                className="game-score-popup absolute right-0 -top-5 font-mono text-xs font-extrabold text-emerald-500 pointer-events-none"
+                              >
+                                +{quizPopup.pts}
+                              </span>
+                            )}
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full transition-all duration-300"
+                              style={{
+                                width: `${Math.round(((quizIdx + 1) / activeStudySet.questions.length) * 100)}%`,
+                                backgroundColor: skin.accentHex,
                               }}
-                              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                            >
-                              {quizIdx + 1 >= activeStudySet.questions.length
-                                ? 'Bekijk resultaat'
-                                : 'Volgende vraag'}
-                            </button>
+                            />
                           </div>
                         </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
 
-              {/* 4-23: 20 Bibliotheek Spellen */}
-              {activeCategory === 'recall' && (
-                <RecallGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
-              )}
-              {activeCategory === 'arcade' && (
-                <ArcadeGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
-              )}
-              {activeCategory === 'puzzle' && (
-                <PuzzleGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
-              )}
-              {activeCategory === 'strategy' && (
-                <StrategyGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
-              )}
+                        <motion.div
+                          key={quizIdx}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="space-y-4"
+                        >
+                          <div className="space-y-1.5">
+                            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                              {activeStudySet.questions[quizIdx].question}
+                            </h3>
+                            {activeStudySet.questions[quizIdx].sourceTitle && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                <BookOpen className="w-3.5 h-3.5" />
+                                <span>
+                                  Bron: {activeStudySet.questions[quizIdx].sourceTitle} ·{' '}
+                                  {activeStudySet.questions[quizIdx].sourceSection || 'Brontekst'}
+                                </span>
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {activeStudySet.questions[quizIdx].options.map((opt, idx) => {
+                              const isRight = idx === activeStudySet.questions[quizIdx].correctIndex;
+                              const isPicked = quizChosen === idx;
+                              const reveal = quizChosen !== null;
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  disabled={reveal}
+                                  onClick={() => handleQuizAnswer(idx)}
+                                  className={`p-4 rounded-xl border text-left text-sm font-medium flex items-start justify-between gap-2 transition-colors ${
+                                    !reveal
+                                      ? skin.optionClass
+                                      : isRight
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+                                        : isPicked
+                                          ? 'bg-red-50 dark:bg-red-950/60 border-red-500 text-red-900 dark:text-red-200'
+                                          : 'bg-slate-50/50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 text-slate-400'
+                                  }`}
+                                >
+                                  <span>{opt}</span>
+                                  {reveal && isRight && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                                  {reveal && isPicked && !isRight && <XCircle className="w-4 h-4 text-red-600 shrink-0" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+
+                        {quizChosen !== null && (
+                          <div className="game-pop-in p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {quizChosen === activeStudySet.questions[quizIdx].correctIndex
+                                ? 'Goed beantwoord!'
+                                : 'Uitleg uit jouw geselecteerde bron:'}
+                            </p>
+                            <p className="text-sm text-slate-600 dark:text-slate-400">
+                              {activeStudySet.questions[quizIdx].explanation}
+                            </p>
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (quizIdx + 1 >= activeStudySet.questions.length) {
+                                    playGameSound('win', soundEnabled);
+                                    setQuizFinished(true);
+                                  } else {
+                                    setQuizIdx((i) => i + 1);
+                                    setQuizChosen(null);
+                                  }
+                                }}
+                                className={`px-4 py-2 rounded-lg text-xs font-semibold ${skin.primaryBtnClass}`}
+                              >
+                                {quizIdx + 1 >= activeStudySet.questions.length
+                                  ? 'Bekijk resultaat'
+                                  : 'Volgende vraag'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* 4-23: 20 Bibliotheek Spellen */}
+                {activeCategory === 'recall' && (
+                  <RecallGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
+                )}
+                {activeCategory === 'arcade' && (
+                  <ArcadeGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
+                )}
+                {activeCategory === 'puzzle' && (
+                  <PuzzleGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
+                )}
+                {activeCategory === 'strategy' && (
+                  <StrategyGamesStage mode={soloMode} studySet={activeStudySet} soundEnabled={soundEnabled} />
+                )}
+              </GameArenaFrame>
             </section>
           )}
 
@@ -1283,16 +1420,16 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 return (
                   <div
                     key={g.id}
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
+                    className={`group rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                       isPlaying
-                        ? `${g.theme.accentBorder} ${g.theme.accentSoftBg}`
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50'
+                        ? `${g.theme.accentBorder} ${g.theme.accentSoftBg} ring-2 ring-indigo-500/20`
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div
-                          className={`w-10 h-10 rounded-xl ${g.theme.accentBg} text-white flex items-center justify-center shrink-0 shadow-xs`}
+                          className={`w-11 h-11 rounded-xl ${g.theme.accentBg} text-white flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3`}
                         >
                           <Icon className="w-5 h-5" />
                         </div>
@@ -1322,7 +1459,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       type="button"
                       disabled={!check.ok}
                       onClick={() => launchOriginalGame(g.id)}
-                      className={`w-full py-2.5 px-4 rounded-xl ${g.theme.accentBg} ${g.theme.accentHover} text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-45 disabled:cursor-not-allowed`}
+                      className={`w-full py-2.5 px-4 rounded-xl ${g.theme.accentBg} ${g.theme.accentHover} text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed`}
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>{check.ok ? 'Start spel' : 'Eerst oefenset kiezen'}</span>
@@ -1383,9 +1520,9 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     type="button"
                     disabled={!check.ok}
                     onClick={() => launchLibraryGame(game.id)}
-                    className={`text-left rounded-xl border p-4 flex flex-col justify-between gap-3 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`group text-left rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md disabled:hover:translate-y-0 disabled:hover:shadow-none disabled:opacity-50 disabled:cursor-not-allowed ${
                       isActive
-                        ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30'
+                        ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30 ring-2 ring-indigo-500/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 hover:border-indigo-400 dark:hover:border-indigo-700'
                     }`}
                   >
@@ -1413,7 +1550,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       <span className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
                         {check.ok ? game.retentionTip : check.reason}
                       </span>
-                      <span className="font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap shrink-0">
+                      <span className="font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap shrink-0 transition-transform duration-150 group-hover:translate-x-0.5">
                         {check.ok ? 'Spelen →' : 'Vergrendeld'}
                       </span>
                     </div>

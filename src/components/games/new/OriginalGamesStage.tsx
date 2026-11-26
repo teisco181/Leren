@@ -12,6 +12,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnalyzedMaterial, StudySet } from '../../../types';
+import { useGameSkin } from '../../../hooks/useGameSkin';
+import { GameArenaFrame } from '../GameArenaFrame';
+import { GameSkinSelector } from '../GameSkinSelector';
 import { GAME_THEMES, GameDifficulty, GameTheme } from '../GameShell';
 import { WordBlitzGame } from './WordBlitzGame';
 import { MemoryMastersGame } from './MemoryMastersGame';
@@ -177,6 +180,8 @@ export const OriginalGamesStage: React.FC<OriginalGamesStageProps> = ({
   onSaveProgress,
   onExit,
 }) => {
+  const { skinId, skin, setSkinId } = useGameSkin();
+
   const sharedProps: OriginalGameProps = {
     material,
     studySet,
@@ -186,28 +191,48 @@ export const OriginalGamesStage: React.FC<OriginalGamesStageProps> = ({
     onExit,
   };
 
-  switch (mode) {
-    case 'word-blitz':
-      return <WordBlitzGame {...sharedProps} />;
-    case 'memory-masters':
-      return <MemoryMastersGame {...sharedProps} />;
-    case 'escape-classroom':
-      return <EscapeClassroomGame {...sharedProps} />;
-    case 'tower-defense':
-      return <TowerDefenseGame {...sharedProps} />;
-    case 'word-builder':
-      return <WordBuilderGame {...sharedProps} />;
-    case 'brain-battle':
-      return <BrainBattleGame {...sharedProps} />;
-    case 'mission-control':
-      return <MissionControlGame {...sharedProps} />;
-    case 'sort-it':
-      return <SortItGame {...sharedProps} />;
-    case 'floor-is-lava':
-      return <FloorIsLavaGame {...sharedProps} />;
-    case 'detective-academy':
-      return <DetectiveAcademyGame {...sharedProps} />;
-    default:
-      return null;
-  }
+  const renderGame = () => {
+    switch (mode) {
+      case 'word-blitz':
+        return <WordBlitzGame {...sharedProps} />;
+      case 'memory-masters':
+        return <MemoryMastersGame {...sharedProps} />;
+      case 'escape-classroom':
+        return <EscapeClassroomGame {...sharedProps} />;
+      case 'tower-defense':
+        return <TowerDefenseGame {...sharedProps} />;
+      case 'word-builder':
+        return <WordBuilderGame {...sharedProps} />;
+      case 'brain-battle':
+        return <BrainBattleGame {...sharedProps} />;
+      case 'mission-control':
+        return <MissionControlGame {...sharedProps} />;
+      case 'sort-it':
+        return <SortItGame {...sharedProps} />;
+      case 'floor-is-lava':
+        return <FloorIsLavaGame {...sharedProps} />;
+      case 'detective-academy':
+        return <DetectiveAcademyGame {...sharedProps} />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <GameArenaFrame skin={skin}>
+      <div className="mb-4 pb-3 border-b border-slate-200/30 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+        <span className={`text-[11px] font-semibold ${skin.mutedTextClass}`}>
+          Actieve spelskin: {skin.name}
+        </span>
+        <GameSkinSelector
+          skinId={skinId}
+          onChange={setSkinId}
+          compact
+          onDark={skin.isDarkArena}
+        />
+      </div>
+      {renderGame()}
+    </GameArenaFrame>
+  );
 };
+

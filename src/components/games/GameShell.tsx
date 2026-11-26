@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   Award,
   Clock,
@@ -9,6 +10,9 @@ import {
   XCircle,
   Gauge,
 } from 'lucide-react';
+import { useGameSkin } from '../../hooks/useGameSkin';
+import { GameSkinSelector } from './GameSkinSelector';
+import { CelebrationParticles } from './GameArenaFrame';
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
 
@@ -142,15 +146,24 @@ export const GameStartScreen: React.FC<GameStartScreenProps> = ({
   sourceLabel,
   insufficientReason,
 }) => {
+  const { skinId, skin, setSkinId } = useGameSkin();
+
   return (
-    <div className="max-w-2xl mx-auto py-4 space-y-6">
-      <div className={`rounded-2xl border ${theme.accentBorder} ${theme.accentSoftBg} p-6 sm:p-8 space-y-5`}>
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      className="max-w-2xl mx-auto py-2 space-y-5"
+    >
+      <div className={`rounded-2xl p-6 sm:p-8 space-y-5 shadow-sm ${skin.surfaceClass}`}>
         <div className="flex items-start gap-4">
-          <div className={`w-12 h-12 rounded-xl ${theme.accentBg} text-white flex items-center justify-center shrink-0 shadow-sm`}>
+          <div
+            className={`game-float w-14 h-14 rounded-2xl ${theme.accentBg} text-white flex items-center justify-center shrink-0 shadow-md`}
+          >
             {icon}
           </div>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="space-y-1.5">
+            <div className={`flex flex-wrap items-center gap-2 text-xs ${skin.mutedTextClass}`}>
               <span className="inline-flex items-center gap-1 font-medium">
                 <Clock className="w-3.5 h-3.5" />
                 {durationLabel}
@@ -162,20 +175,26 @@ export const GameStartScreen: React.FC<GameStartScreenProps> = ({
                 </>
               )}
             </div>
-            <h3 className="text-xl font-bold text-slate-900 dark:text-slate-50">{title}</h3>
-            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-              {description}
-            </p>
+            <h3 className={`text-xl font-bold ${skin.titleTextClass}`}>{title}</h3>
+            <p className={`text-sm leading-relaxed ${skin.mutedTextClass}`}>{description}</p>
           </div>
         </div>
 
+        <div className="space-y-2 pt-3 border-t border-slate-200/40 dark:border-slate-700/50">
+          <GameSkinSelector
+            skinId={skinId}
+            onChange={setSkinId}
+            onDark={skin.isDarkArena}
+          />
+        </div>
+
         {showDifficulty && (
-          <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/60">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+          <div className="space-y-2 pt-3 border-t border-slate-200/40 dark:border-slate-700/50">
+            <p className={`text-xs font-semibold flex items-center gap-1.5 ${skin.titleTextClass}`}>
               <Gauge className="w-3.5 h-3.5" />
               <span>Moeilijkheidsgraad</span>
             </p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               {[
                 { id: 'easy' as const, label: 'Makkelijk' },
                 { id: 'normal' as const, label: 'Normaal' },
@@ -185,10 +204,10 @@ export const GameStartScreen: React.FC<GameStartScreenProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onChangeDifficulty(opt.id)}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all ${
                     difficulty === opt.id
-                      ? `${theme.accentBg} text-white border-transparent`
-                      : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                      ? `${theme.accentBg} text-white border-transparent shadow-sm scale-[1.01]`
+                      : `${skin.optionClass}`
                   }`}
                 >
                   {opt.label}
@@ -199,7 +218,7 @@ export const GameStartScreen: React.FC<GameStartScreenProps> = ({
         )}
 
         {insufficientReason && (
-          <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 text-xs font-medium text-red-700 dark:text-red-300">
+          <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-800 text-xs font-medium text-red-700 dark:text-red-200">
             {insufficientReason}
           </div>
         )}
@@ -209,14 +228,14 @@ export const GameStartScreen: React.FC<GameStartScreenProps> = ({
             type="button"
             disabled={Boolean(insufficientReason)}
             onClick={onStart}
-            className={`w-full sm:w-auto px-6 py-3 rounded-xl ${theme.accentBg} ${theme.accentHover} disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors`}
+            className={`w-full sm:w-auto px-7 py-3 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-45 disabled:cursor-not-allowed ${skin.primaryBtnClass}`}
           >
             <Play className="w-4 h-4 fill-current" />
             <span>Start spel</span>
           </button>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };
 
@@ -247,82 +266,97 @@ export const GameResultScreen: React.FC<GameResultScreenProps> = ({
   onReplay,
   onExit,
 }) => {
+  const { skin } = useGameSkin();
   const finalGrade = grade ?? calculateDutchGrade(correct, wrong);
   const evalText = evaluation ?? getGradeEvaluation(finalGrade);
   const gradeFormatted = finalGrade.toFixed(1).replace('.', ',');
   const passed = finalGrade >= 5.5;
 
   return (
-    <div className="max-w-xl mx-auto py-4">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 sm:p-8 text-center space-y-6">
-        <div className="space-y-2">
-          <Award className={`w-10 h-10 mx-auto ${passed ? 'text-emerald-500' : 'text-amber-500'}`} />
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+      className="max-w-xl mx-auto py-4"
+    >
+      <div className={`relative overflow-hidden rounded-2xl p-6 sm:p-8 text-center space-y-6 ${skin.surfaceClass}`}>
+        <CelebrationParticles active={passed} />
+
+        <div className="relative z-10 space-y-2">
+          <div className="game-float inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/30 mx-auto">
+            <Award className={`w-9 h-9 ${passed ? 'text-emerald-500' : 'text-amber-500'}`} />
+          </div>
+          <p className={`text-xs font-semibold ${skin.mutedTextClass}`}>
             Resultaat · {title}
           </p>
-          <div className="flex items-baseline justify-center gap-2">
+          <motion.div
+            initial={{ scale: 0.72, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ delay: 0.08, type: 'spring', stiffness: 260, damping: 18 }}
+            className="flex items-baseline justify-center gap-2"
+          >
             <span
               className={`text-5xl font-bold font-mono tabular-nums ${
-                passed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                passed ? 'text-emerald-500 dark:text-emerald-400' : 'text-amber-500 dark:text-amber-400'
               }`}
             >
               {gradeFormatted}
             </span>
-            <span className="text-sm font-medium text-slate-500 dark:text-slate-400">/ 10</span>
-          </div>
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 max-w-md mx-auto">
+            <span className={`text-sm font-medium ${skin.mutedTextClass}`}>/ 10</span>
+          </motion.div>
+          <p className={`text-sm font-medium max-w-md mx-auto ${skin.titleTextClass}`}>
             {evalText}
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-3">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Score</p>
-            <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+        <div className="relative z-10 grid grid-cols-3 gap-3 text-center">
+          <div className={`rounded-xl p-3 ${skin.subCardClass}`}>
+            <p className={`text-[11px] ${skin.mutedTextClass}`}>Score</p>
+            <p className={`text-lg font-bold font-mono tabular-nums ${skin.titleTextClass}`}>
               {score}
             </p>
           </div>
-          <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-3">
-            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1">
+          <div className={`rounded-xl p-3 ${skin.subCardClass}`}>
+            <p className="text-[11px] text-emerald-500 dark:text-emerald-400 flex items-center justify-center gap-1">
               <CheckCircle2 className="w-3 h-3" />
               Goed
             </p>
-            <p className="text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+            <p className="text-lg font-bold font-mono tabular-nums text-emerald-500 dark:text-emerald-400">
               {correct}
             </p>
           </div>
-          <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-3">
-            <p className="text-[11px] text-red-600 dark:text-red-400 flex items-center justify-center gap-1">
+          <div className={`rounded-xl p-3 ${skin.subCardClass}`}>
+            <p className="text-[11px] text-red-500 dark:text-red-400 flex items-center justify-center gap-1">
               <XCircle className="w-3 h-3" />
               Fout
             </p>
-            <p className="text-lg font-bold font-mono tabular-nums text-red-600 dark:text-red-400">
+            <p className="text-lg font-bold font-mono tabular-nums text-red-500 dark:text-red-400">
               {wrong}
             </p>
           </div>
         </div>
 
         {extraStats && extraStats.length > 0 && (
-          <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+          <div className={`relative z-10 flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs tabular-nums ${skin.mutedTextClass}`}>
             {extraStats.map((st) => (
               <span key={st.label}>
-                {st.label}: <strong className="text-slate-900 dark:text-slate-100">{st.value}</strong>
+                {st.label}: <strong className={skin.titleTextClass}>{st.value}</strong>
               </span>
             ))}
           </div>
         )}
 
         {sourceSummary && (
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className={`relative z-10 text-[11px] ${skin.mutedTextClass}`}>
             Gebaseerd op geselecteerde leerstof: <strong>{sourceSummary}</strong>
           </p>
         )}
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={onReplay}
-            className={`w-full sm:w-auto px-5 py-2.5 rounded-xl ${theme.accentBg} ${theme.accentHover} text-white text-sm font-semibold inline-flex items-center justify-center gap-2`}
+            className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${theme.accentBg} ${theme.accentHover} text-white shadow-sm`}
           >
             <RotateCcw className="w-4 h-4" />
             <span>Opnieuw spelen</span>
@@ -330,13 +364,13 @@ export const GameResultScreen: React.FC<GameResultScreenProps> = ({
           <button
             type="button"
             onClick={onExit}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-semibold inline-flex items-center justify-center gap-2"
+            className={`w-full sm:w-auto px-5 py-2.5 rounded-xl border text-sm font-semibold inline-flex items-center justify-center gap-2 ${skin.optionClass}`}
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Terug naar spellenoverzicht</span>
           </button>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };

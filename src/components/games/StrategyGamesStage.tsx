@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   Award,
@@ -24,6 +25,7 @@ import {
   SoloGameMode,
 } from '../../lib/gameData';
 import { playGameSound } from '../../lib/gameAudio';
+import { CelebrationParticles } from './GameArenaFrame';
 
 interface StrategyGamesStageProps {
   mode: SoloGameMode;
@@ -131,8 +133,13 @@ const JeopardyGame: React.FC<{
       </div>
 
       {allDone && !activeTile ? (
-        <div className="py-10 text-center space-y-4">
-          <Crown className="w-10 h-10 text-amber-500 mx-auto" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden py-10 px-6 rounded-2xl border border-amber-400/40 bg-amber-50/70 dark:bg-amber-950/25 text-center space-y-4"
+        >
+          <CelebrationParticles />
+          <Crown className="w-11 h-11 text-amber-500 mx-auto game-float" />
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Jeopardy Bord leeggespeeld!
           </h3>
@@ -147,9 +154,13 @@ const JeopardyGame: React.FC<{
             <RotateCcw className="w-4 h-4" />
             <span>Nieuw bord</span>
           </button>
-        </div>
+        </motion.div>
       ) : activeTile ? (
-        <div className="max-w-2xl mx-auto p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="max-w-2xl mx-auto p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-4"
+        >
           <div className="flex items-center justify-between text-xs font-semibold">
             <span className="text-indigo-600 dark:text-indigo-400">
               {activeTile.isDouble
@@ -205,7 +216,7 @@ const JeopardyGame: React.FC<{
               </button>
             </div>
           )}
-        </div>
+        </motion.div>
       ) : (
         <div className="grid grid-cols-3 gap-3 max-w-xl mx-auto">
           {tiles.map((t) => {
@@ -323,8 +334,13 @@ const StudyBingoGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
       </div>
 
       {allMarked ? (
-        <div className="py-10 text-center space-y-4">
-          <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative overflow-hidden py-10 px-6 rounded-2xl border border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/30 text-center space-y-4"
+        >
+          <CelebrationParticles />
+          <Trophy className="w-11 h-11 text-amber-500 mx-auto game-float" />
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             VOLLE KAART! ({bingoCount} Bingo-rijen gehaald)
           </h3>
@@ -336,7 +352,7 @@ const StudyBingoGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean 
             <RotateCcw className="w-4 h-4" />
             <span>Nieuwe Bingokaart</span>
           </button>
-        </div>
+        </motion.div>
       ) : (
         <>
           {currentCall && (
@@ -395,6 +411,7 @@ const BossBattleGame: React.FC<{
   const [qIdx, setQIdx] = useState(0);
   const [streak, setStreak] = useState(0);
   const [potions, setPotions] = useState(1);
+  const [hitTarget, setHitTarget] = useState<'none' | 'boss' | 'player'>('none');
   const [log, setLog] = useState('De Tentamen-Draak verspert het pad! Beantwoord goed om aan te vallen.');
 
   const reset = () => {
@@ -403,6 +420,7 @@ const BossBattleGame: React.FC<{
     setQIdx(0);
     setStreak(0);
     setPotions(1);
+    setHitTarget('none');
     setLog('De Tentamen-Draak verspert het pad! Beantwoord goed om aan te vallen.');
   };
 
@@ -426,6 +444,8 @@ const BossBattleGame: React.FC<{
       const nextBoss = Math.max(0, bossHp - dmg);
       setBossHp(nextBoss);
       setStreak(nextStreak);
+      setHitTarget('boss');
+      window.setTimeout(() => setHitTarget('none'), 380);
       if (nextStreak === 3) {
         setPotions((p) => p + 1);
         setLog(`Kritieke treffer (-${dmg} HP)! Je verdiende een Hersteldrank.`);
@@ -437,6 +457,8 @@ const BossBattleGame: React.FC<{
       const nextPlayer = Math.max(0, playerHp - 25);
       setPlayerHp(nextPlayer);
       setStreak(0);
+      setHitTarget('player');
+      window.setTimeout(() => setHitTarget('none'), 380);
       setLog(`Mis! De draak slaat terug (-25 HP). Juiste antwoord: ${current.options[current.correctIndex]}`);
       playGameSound('wrong', soundEnabled);
     }
@@ -453,8 +475,17 @@ const BossBattleGame: React.FC<{
 
   if (victory || defeat) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Swords className={`w-10 h-10 mx-auto ${victory ? 'text-emerald-500' : 'text-red-500'}`} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className={`relative overflow-hidden py-10 px-6 rounded-2xl border text-center space-y-4 ${
+          victory
+            ? 'border-emerald-400/40 bg-emerald-50/70 dark:bg-emerald-950/30'
+            : 'border-red-400/40 bg-red-50/70 dark:bg-red-950/30'
+        }`}
+      >
+        <CelebrationParticles active={victory} />
+        <Swords className={`w-11 h-11 mx-auto game-float ${victory ? 'text-emerald-500' : 'text-red-500'}`} />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           {victory ? 'Overwinning! Tentamen-Draak verslagen!' : 'Verslagen! Probeer het nog een keer.'}
         </h3>
@@ -466,7 +497,7 @@ const BossBattleGame: React.FC<{
           <RotateCcw className="w-4 h-4" />
           <span>Nieuw gevecht</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
@@ -474,7 +505,11 @@ const BossBattleGame: React.FC<{
     <div className="max-w-2xl mx-auto space-y-5">
       {/* Battle HP Bars */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-2">
+        <div
+          className={`p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-2 ${
+            hitTarget === 'player' ? 'game-shake border-red-400' : ''
+          }`}
+        >
           <div className="flex items-center justify-between text-xs font-bold tabular-nums">
             <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
               <Heart className="w-4 h-4" />
@@ -482,12 +517,16 @@ const BossBattleGame: React.FC<{
             </span>
             <span>HP: {playerHp} / 100</span>
           </div>
-          <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div className="h-full bg-emerald-500 transition-all" style={{ width: `${playerHp}%` }} />
+          <div className="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${playerHp}%` }} />
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-2">
+        <div
+          className={`p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-2 ${
+            hitTarget === 'boss' ? 'game-shake border-amber-400' : ''
+          }`}
+        >
           <div className="flex items-center justify-between text-xs font-bold tabular-nums">
             <span className="flex items-center gap-1.5 text-red-600 dark:text-red-400">
               <Flame className="w-4 h-4" />
@@ -495,8 +534,8 @@ const BossBattleGame: React.FC<{
             </span>
             <span>HP: {bossHp} / 100</span>
           </div>
-          <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div className="h-full bg-red-500 transition-all" style={{ width: `${bossHp}%` }} />
+          <div className="h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="h-full bg-red-500 transition-all duration-300" style={{ width: `${bossHp}%` }} />
           </div>
         </div>
       </div>
@@ -619,8 +658,13 @@ const GoldMineGame: React.FC<{
 
   if (phase === 'done') {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Coins className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-amber-400/40 bg-amber-50/70 dark:bg-amber-950/25 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Coins className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Goudmijn expeditie voltooid!
         </h3>
@@ -635,7 +679,7 @@ const GoldMineGame: React.FC<{
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw delven</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 
@@ -803,8 +847,13 @@ const OddOneOutGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }
 
   if (finished) {
     return (
-      <div className="py-10 text-center space-y-4">
-        <Award className="w-10 h-10 text-amber-500 mx-auto" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden py-10 px-6 rounded-2xl border border-amber-400/40 bg-amber-50/70 dark:bg-amber-950/25 text-center space-y-4"
+      >
+        <CelebrationParticles />
+        <Award className="w-11 h-11 text-amber-500 mx-auto game-float" />
         <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           Foutenjager afgerond!
         </h3>
@@ -819,7 +868,7 @@ const OddOneOutGame: React.FC<{ concepts: ConceptItem[]; soundEnabled: boolean }
           <RotateCcw className="w-4 h-4" />
           <span>Opnieuw jagen</span>
         </button>
-      </div>
+      </motion.div>
     );
   }
 

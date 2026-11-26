@@ -289,6 +289,37 @@
         "joinedAt",
         "updatedAt"
       ]
+    },
+    "TestResult": {
+      "title": "TestResult",
+      "description": "Opgeslagen toetsresultaat ontvangen vanuit FormulierPro.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vak": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "titel": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "percentage": { "type": "number" },
+        "datum": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "vragen": { "type": "array" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "vak",
+        "titel",
+        "score",
+        "maxScore",
+        "percentage",
+        "datum",
+        "vragen",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -327,6 +358,10 @@
     "/users/{userId}/toolFolders/{folderId}": {
       "schema": { "$ref": "#/entities/ToolFolder" },
       "description": "Mappen voor externe leertools in de Leertools Hub."
+    },
+    "/users/{userId}/testResults/{resultId}": {
+      "schema": { "$ref": "#/entities/TestResult" },
+      "description": "Opgeslagen toetsresultaten uit FormulierPro per leerling."
     },
     "/gameRooms/{roomCode}": {
       "schema": { "$ref": "#/entities/GameRoom" },
