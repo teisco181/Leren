@@ -9,6 +9,7 @@
 6. **Server-Side Answer & Score Validation**: All multiplayer game actions (`/api/mp/rooms/:code/action`) validate answers against the room's locked `AnalyzedMaterial` server-side; clients cannot directly set their own scores.
 7. **Server Timestamp & Strict Key Integrity**: Every Firestore document uses `request.time` for `createdAt` and `updatedAt`, enforces `keys().hasAll(...) && keys().hasOnly(...)`, validates IDs via `isValidId()`, and validates string/list size limits.
 8. **Immutable Test Results (`users/{userId}/testResults/{resultId}`)**: Test results received from FormulierPro (`https://teisco181.github.io`) are strictly verified via `event.origin` on the client, isolated per non-anonymous user, and immutable after creation (`allow update: if false`).
+9. **Static-Hosting Firestore Multiplayer (`mpRooms/{roomCode}`)**: Only non-anonymous users can create rooms (`hostId == request.auth.uid`, `status == 'lobby'`, `memberIds == [request.auth.uid]`); `list` queries are strictly restricted to rooms where `request.auth.uid in resource.data.memberIds`; joined players can only mutate their own `players/{playerId}` document, append feed items as themselves, or accept trades/rate other cities without cross-player tampering.
 
 ## Dirty Dozen Adversarial Payloads (All Must Fail with PERMISSION_DENIED)
 1. Cross-user folder read (`GET /users/victimUid/folders/f1` as `attackerUid`)
@@ -18,10 +19,11 @@
 5. Oversized ID poisoning (`CREATE /users/uid/items/<1500-char-id>`)
 6. Client-forged timestamp (`CREATE /users/uid/folders/f1` with `createdAt` != `request.time`)
 7. Immutable ownerId mutation (`UPDATE /users/uid/items/i1` changing `ownerId`)
-8. Room scraping (`LIST /gameRooms`)
-9. Anonymous guest hosting a room (`CREATE /gameRooms/123456` as anonymous auth)
-10. Non-host advancing game question (`UPDATE /gameRooms/123456` as player, not hostId)
-11. Mutating a finished game room (`UPDATE /gameRooms/123456` when `existing.status == 'finished'`)
-12. Spoofing another player's score (`UPDATE /gameRooms/123456/players/victimUid` as `attackerUid`)
+8. Room scraping (`LIST /gameRooms` or `LIST /mpRooms` without matching `memberIds` filter)
+9. Anonymous guest hosting a room (`CREATE /gameRooms/123456` or `CREATE /mpRooms/123456` as anonymous auth)
+10. Non-host advancing game question (`UPDATE /gameRooms/123456` or `UPDATE /mpRooms/123456` changing status from `'lobby'` to `'active'` as non-host)
+11. Mutating a finished/ended game room (`UPDATE /gameRooms/123456` or `UPDATE /mpRooms/123456` when `status` is `'finished'`/`'ended'`/`'expired'`)
+12. Spoofing another player's score (`UPDATE /gameRooms/123456/players/victimUid` or `UPDATE /mpRooms/123456/players/victimUid` as `attackerUid`)
 13. Tampering with a saved soloGameSession's locked material on update (`UPDATE /users/uid/soloGameSessions/s1` modifying `material`)
 14. Tampering with a saved testResult (`UPDATE /users/uid/testResults/r1` changing `score` or `percentage`)
+15. Tampering with `mpRooms/123456` `challenges` or `hostId` after creation (`UPDATE /mpRooms/123456` modifying `challenges`)

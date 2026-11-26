@@ -26,7 +26,14 @@ import {
   StudySet,
   Summary,
 } from '../../types';
-import { apiGet, apiPost, getAuthToken } from '../../lib/apiClient';
+import {
+  mpCreateRoom,
+  mpEndRoom,
+  mpGetMyRooms,
+  mpGetRoomState,
+  mpStartRoom,
+  mpSubscribeRoom,
+} from '../../lib/mpClient';
 import {
   getSummaryPlayableCounts,
   summaryToAnalyzedMaterial,
@@ -151,14 +158,14 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
 
   const fetchMyRooms = useCallback(async () => {
     try {
-      const data = await apiGet<{ rooms: MpMyRoomSummary[] }>('/api/mp/my-rooms');
-      setMyRooms(Array.isArray(data.rooms) ? data.rooms : []);
+      const rooms = await mpGetMyRooms(userId);
+      setMyRooms(rooms);
     } catch {
       // Ignore background fetch hiccups
     } finally {
       setRoomsLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     fetchMyRooms();
@@ -174,7 +181,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
     return () => window.clearInterval(tId);
   }, [myRooms, lobbySnapshot?.status]);
 
-  // Host lobby WebSocket + initial sync
+  // Host lobby real-time sync (WebSocket or Firestore onSnapshot) + initial state
   useEffect(() => {
     if (!lobbyRoomCode) {
       setLobbySnapshot(null);
@@ -182,14 +189,11 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
     }
 
     let cancelled = false;
-    let ws: WebSocket | null = null;
-    let hbInterval: number | null = null;
+    let unsubscribe: (() => void) | null = null;
 
     const loadAndConnect = async () => {
       try {
-        const res = await apiGet<{ snapshot: MpRoomSnapshot }>(
-          `/api/mp/rooms/${lobbyRoomCode}/state`
-        );
+        const res = await mpGetRoomState(lobbyRoomCode, userId);
         if (!cancelled) {
           setLobbySnapshot(res.snapshot);
           setLobbyError(null);
@@ -200,56 +204,28 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
         }
       }
 
-      try {
-        const token = await getAuthToken();
-        if (cancelled || !token) return;
-        const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${wsProto}//${window.location.host}/ws?code=${lobbyRoomCode}&token=${encodeURIComponent(
-          token
-        )}&mode=lobby`;
-        ws = new WebSocket(wsUrl);
-        ws.onmessage = (ev) => {
-          try {
-            const msg = JSON.parse(String(ev.data)) as {
-              type: string;
-              payload: unknown;
-            };
-            if (msg.type === 'room_snapshot') {
-              setLobbySnapshot(msg.payload as MpRoomSnapshot);
-            } else if (msg.type === 'room_terminated') {
-              const p = msg.payload as { message?: string };
-              setLobbyError(p.message || 'Deze spelkamer is beëindigd.');
-              setLobbySnapshot(null);
-              fetchMyRooms();
-            }
-          } catch {
-            // ignore malformed ws frame
+      if (cancelled) return;
+      unsubscribe = mpSubscribeRoom(lobbyRoomCode, 'lobby', {
+        onSnapshot: (snap) => {
+          if (!cancelled) setLobbySnapshot(snap);
+        },
+        onTerminated: (msg) => {
+          if (!cancelled) {
+            setLobbyError(msg || 'Deze spelkamer is beëindigd.');
+            setLobbySnapshot(null);
+            fetchMyRooms();
           }
-        };
-        hbInterval = window.setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'heartbeat' }));
-          }
-        }, 5000);
-      } catch {
-        // fallback handled by periodic my-rooms poll
-      }
+        },
+      });
     };
 
     loadAndConnect();
 
     return () => {
       cancelled = true;
-      if (hbInterval !== null) window.clearInterval(hbInterval);
-      if (ws) {
-        try {
-          ws.close();
-        } catch {
-          // ignore
-        }
-      }
+      if (unsubscribe) unsubscribe();
     };
-  }, [lobbyRoomCode, fetchMyRooms]);
+  }, [lobbyRoomCode, userId, fetchMyRooms]);
 
   const openCreateForm = (game: MpGameCatalogItem) => {
     setSelectedGame(game);
@@ -279,7 +255,8 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
     setCreatingRoom(true);
     setCreateError(null);
     try {
-      const res = await apiPost<{ snapshot: MpRoomSnapshot }>('/api/mp/rooms', {
+      const res = await mpCreateRoom({
+        hostName: userName,
         gameId: selectedGame.id,
         title: roomTitle.trim() || selectedGame.title,
         difficulty,
@@ -304,9 +281,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
     setStartingRoom(true);
     setLobbyError(null);
     try {
-      const res = await apiPost<{ snapshot: MpRoomSnapshot }>(
-        `/api/mp/rooms/${lobbyRoomCode}/start`
-      );
+      const res = await mpStartRoom(lobbyRoomCode);
       setLobbySnapshot(res.snapshot);
       fetchMyRooms();
     } catch (err) {
@@ -331,7 +306,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
     if (!endTargetCode) return;
     setEndingRoom(true);
     try {
-      await apiPost(`/api/mp/rooms/${endTargetCode}/end`);
+      await mpEndRoom(endTargetCode);
       if (lobbyRoomCode === endTargetCode) {
         setLobbyRoomCode(null);
         setLobbySnapshot(null);

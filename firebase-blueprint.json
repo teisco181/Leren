@@ -320,6 +320,146 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "MpRoom": {
+      "title": "MpRoom",
+      "description": "Cross-device real-time multiplayer spelkamer (werkt zowel via Firestore op statische hosting als via Node server).",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "pattern": "^[0-9]{6}$" },
+        "gameId": { "type": "string", "enum": ["escape-together", "build-a-city", "detective-agency", "kingdoms", "knowledge-league", "expedition-earth", "ecosystem", "ultimate-workshop", "learn-runners"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "hostId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["lobby", "active", "waiting", "ended", "expired"] },
+        "difficulty": { "type": "string", "enum": ["easy", "normal", "hard"] },
+        "durationMinutes": { "type": "integer" },
+        "maxPlayers": { "type": "integer" },
+        "memberIds": { "type": "array" },
+        "createdAtMs": { "type": "integer" },
+        "startedAtMs": { "type": "number" },
+        "waitingSinceMs": { "type": "number" },
+        "waitingExpiresAtMs": { "type": "number" },
+        "endedAtMs": { "type": "number" },
+        "sourceSummary": { "type": "object" },
+        "challenges": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode", "gameId", "title", "hostId", "hostName", "status", "difficulty",
+        "durationMinutes", "maxPlayers", "memberIds", "createdAtMs", "startedAtMs",
+        "waitingSinceMs", "waitingExpiresAtMs", "endedAtMs", "sourceSummary", "challenges",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "MpRoomPlayer": {
+      "title": "MpRoomPlayer",
+      "description": "Deelnemer in een mpRooms multiplayer spelkamer.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "avatar": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "role": { "type": "string", "enum": ["host", "player"] },
+        "online": { "type": "boolean" },
+        "lastSeenAtMs": { "type": "number" },
+        "hasOpenedGameTab": { "type": "boolean" },
+        "score": { "type": "integer" },
+        "correct": { "type": "integer" },
+        "wrong": { "type": "integer" },
+        "streak": { "type": "integer" },
+        "progressPct": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "grade": { "type": "number" },
+        "taskOrder": { "type": "array" },
+        "answeredIds": { "type": "array" },
+        "claimedTradeIds": { "type": "array" },
+        "worldData": { "type": "object" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "nickname", "avatar", "role", "online", "lastSeenAtMs", "hasOpenedGameTab",
+        "score", "correct", "wrong", "streak", "progressPct", "completed", "grade",
+        "taskOrder", "answeredIds", "claimedTradeIds", "worldData", "joinedAt", "updatedAt"
+      ]
+    },
+    "MpFeedItem": {
+      "title": "MpFeedItem",
+      "description": "Live activiteit of tip binnen een spelkamer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "avatar": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "kind": { "type": "string", "enum": ["progress", "clue", "trade", "gallery", "rating", "system"] },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "nickname", "avatar", "text", "kind", "createdAtMs", "createdAt"]
+    },
+    "MpTradeItem": {
+      "title": "MpTradeItem",
+      "description": "Grondstoffen ruilaanbod in Kingdoms.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "toUid": { "type": "string", "maxLength": 128 },
+        "offerResource": { "type": "string", "enum": ["gold", "food", "knowledge"] },
+        "offerAmount": { "type": "integer" },
+        "requestResource": { "type": "string", "enum": ["gold", "food", "knowledge"] },
+        "requestAmount": { "type": "integer" },
+        "acceptedBy": { "type": "string", "maxLength": 24 },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "fromUid", "fromName", "toUid", "offerResource", "offerAmount",
+        "requestResource", "requestAmount", "acceptedBy", "acceptedByUid",
+        "createdAtMs", "createdAt", "updatedAt"
+      ]
+    },
+    "MpWorkshopItem": {
+      "title": "MpWorkshopItem",
+      "description": "Uitvinding in de galerij van The Ultimate Workshop.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "avatar": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "machineName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "blueprint": { "type": "array" },
+        "efficiencyScore": { "type": "integer" },
+        "testPassed": { "type": "boolean" },
+        "likes": { "type": "array" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "nickname", "avatar", "machineName", "blueprint", "efficiencyScore",
+        "testPassed", "likes", "updatedAtMs", "createdAt", "updatedAt"
+      ]
+    },
+    "MpCityRating": {
+      "title": "MpCityRating",
+      "description": "Sterbeoordeling voor een stad in Build a City.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "raterUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stars": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "raterUid", "stars", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -370,6 +510,30 @@
     "/gameRooms/{roomCode}/players/{playerId}": {
       "schema": { "$ref": "#/entities/GamePlayer" },
       "description": "Live spelerslijst en scores binnen een spelkamer."
+    },
+    "/mpRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/MpRoom" },
+      "description": "Firestore multiplayer spelkamer voor alle 9 spelwerelden."
+    },
+    "/mpRooms/{roomCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/MpRoomPlayer" },
+      "description": "Live deelnemers en voortgang in een mpRooms spelkamer."
+    },
+    "/mpRooms/{roomCode}/feed/{entryId}": {
+      "schema": { "$ref": "#/entities/MpFeedItem" },
+      "description": "Activiteiten en teamtips binnen een spelkamer."
+    },
+    "/mpRooms/{roomCode}/trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/MpTradeItem" },
+      "description": "Open en geaccepteerde ruilaanbiedingen in Kingdoms."
+    },
+    "/mpRooms/{roomCode}/workshop/{targetUid}": {
+      "schema": { "$ref": "#/entities/MpWorkshopItem" },
+      "description": "Ingezonden machines en likes in The Ultimate Workshop."
+    },
+    "/mpRooms/{roomCode}/cityRatings/{ratingId}": {
+      "schema": { "$ref": "#/entities/MpCityRating" },
+      "description": "Sterbeoordelingen per stad in Build a City."
     }
   }
 }

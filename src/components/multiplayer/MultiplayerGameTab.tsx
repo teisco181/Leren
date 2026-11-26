@@ -21,7 +21,17 @@ import {
   MpRoomSnapshot,
   ThemePreference,
 } from '../../types';
-import { apiGet, apiPost, getAuthToken } from '../../lib/apiClient';
+import { getAuthToken } from '../../lib/apiClient';
+import {
+  mpEndRoom,
+  mpGetRoomInfo,
+  mpGetRoomState,
+  mpJoinRoom,
+  mpPerformAction,
+  mpSendLeaveBeacon,
+  mpStartRoom,
+  mpSubscribeRoom,
+} from '../../lib/mpClient';
 import {
   auth,
   formatAuthErrorDutch,
@@ -149,27 +159,23 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
 
     setLoading(true);
     try {
-      const infoRes = await fetch(`/api/mp/rooms/${cleanCode}/info`);
-      const infoData = (await infoRes.json()) as RoomInfoResponse;
-      if (!infoRes.ok || infoData.error) {
+      const infoData = await mpGetRoomInfo(cleanCode);
+      if (infoData.error) {
         setTerminatedMessage(infoData.error || 'Deze spelkamer bestaat niet of is afgelopen.');
         setLoading(false);
         return;
       }
-      setRoomInfo(infoData);
+      setRoomInfo(infoData as RoomInfoResponse);
 
       if (!auth.currentUser) {
         setNeedsJoin(true);
         setLoading(false);
         return;
       }
+      setUid(auth.currentUser.uid);
 
       try {
-        const state = await apiGet<{
-          snapshot: MpRoomSnapshot;
-          challenges: MpChallengeItem[];
-          answeredIds: string[];
-        }>(`/api/mp/rooms/${cleanCode}/state`);
+        const state = await mpGetRoomState(cleanCode, auth.currentUser.uid);
         setSnapshot(state.snapshot);
         setChallenges(state.challenges);
         setAnsweredIds(state.answeredIds);
@@ -190,93 +196,29 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
     loadRoomState();
   }, [authReady, loadRoomState]);
 
-  // WebSocket + Heartbeat + Beacon when inside room
+  // Real-time subscription (WebSocket or Firestore onSnapshot) + Beacon when inside room
   useEffect(() => {
     if (!snapshot || terminatedMessage || needsJoin) return;
 
-    let cancelled = false;
-    let ws: WebSocket | null = null;
-    let wsHbId: number | null = null;
-    let fallbackHbId: number | null = null;
+    const unsubscribe = mpSubscribeRoom(cleanCode, 'game', {
+      onSnapshot: (snap) => setSnapshot(snap),
+      onTerminated: (msg) => {
+        setTerminatedMessage(msg || 'Deze spelkamer is beëindigd door de spelleider.');
+        setSnapshot(null);
+      },
+    });
 
-    const connectWs = async () => {
-      try {
-        const token = await getAuthToken();
-        if (token) tokenRef.current = token;
-        if (cancelled || !token) return;
-
-        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const url = `${proto}//${window.location.host}/ws?code=${cleanCode}&token=${encodeURIComponent(
-          token
-        )}&mode=game`;
-        ws = new WebSocket(url);
-
-        ws.onmessage = (ev) => {
-          try {
-            const msg = JSON.parse(String(ev.data)) as {
-              type: string;
-              payload: unknown;
-            };
-            if (msg.type === 'room_snapshot') {
-              setSnapshot(msg.payload as MpRoomSnapshot);
-            } else if (msg.type === 'room_terminated') {
-              const p = msg.payload as { message?: string };
-              setTerminatedMessage(
-                p.message || 'Deze spelkamer is beëindigd door de spelleider.'
-              );
-              setSnapshot(null);
-            }
-          } catch {
-            // ignore
-          }
-        };
-
-        wsHbId = window.setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'heartbeat' }));
-          }
-        }, 4000);
-      } catch {
-        // ignore ws setup failures
-      }
+    const handleLeave = () => {
+      mpSendLeaveBeacon(cleanCode, tokenRef.current);
     };
 
-    connectWs();
-
-    fallbackHbId = window.setInterval(() => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        apiPost(`/api/mp/rooms/${cleanCode}/heartbeat`, { mode: 'game' }).catch(() => {});
-      }
-    }, 10000);
-
-    const sendLeaveBeacon = () => {
-      if (!tokenRef.current) return;
-      try {
-        navigator.sendBeacon(
-          `/api/mp/rooms/${cleanCode}/leave-beacon`,
-          JSON.stringify({ token: tokenRef.current })
-        );
-      } catch {
-        // ignore
-      }
-    };
-
-    window.addEventListener('pagehide', sendLeaveBeacon);
-    window.addEventListener('beforeunload', sendLeaveBeacon);
+    window.addEventListener('pagehide', handleLeave);
+    window.addEventListener('beforeunload', handleLeave);
 
     return () => {
-      cancelled = true;
-      window.removeEventListener('pagehide', sendLeaveBeacon);
-      window.removeEventListener('beforeunload', sendLeaveBeacon);
-      if (wsHbId !== null) window.clearInterval(wsHbId);
-      if (fallbackHbId !== null) window.clearInterval(fallbackHbId);
-      if (ws) {
-        try {
-          ws.close();
-        } catch {
-          // ignore
-        }
-      }
+      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('beforeunload', handleLeave);
+      unsubscribe();
     };
   }, [cleanCode, Boolean(snapshot), terminatedMessage, needsJoin]);
 
@@ -301,11 +243,7 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
       const token = await user.getIdToken();
       tokenRef.current = token;
 
-      const joined = await apiPost<{
-        snapshot: MpRoomSnapshot;
-        challenges: MpChallengeItem[];
-        answeredIds: string[];
-      }>(`/api/mp/rooms/${cleanCode}/join`, {
+      const joined = await mpJoinRoom(cleanCode, {
         nickname: nickname.trim(),
         avatar,
       });
@@ -339,33 +277,25 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
     setBusyAction(true);
     setActionError(null);
     try {
-      const res = await apiPost<{
-        snapshot: MpRoomSnapshot;
-        result?: {
-          correct: boolean;
-          explanation: string;
-          correctOption: string;
-          sourceTitle: string;
-          sourceSection: string;
-          answeredIds?: string[];
-        };
-      }>(`/api/mp/rooms/${cleanCode}/action`, {
+      const res = await mpPerformAction(cleanCode, {
         type: 'answer_challenge',
         payload: { challengeId, optionIndex, ...(extra || {}) },
       });
 
       setSnapshot(res.snapshot);
-      if (res.result?.answeredIds) {
-        setAnsweredIds(res.result.answeredIds);
+      const ansIds = res.result?.answeredIds as string[] | undefined;
+      if (ansIds) {
+        setAnsweredIds(ansIds);
       }
       if (res.result) {
-        playGameSound(res.result.correct ? 'correct' : 'wrong', soundEnabled);
+        const correct = Boolean(res.result.correct);
+        playGameSound(correct ? 'correct' : 'wrong', soundEnabled);
         return {
-          correct: res.result.correct,
-          explanation: res.result.explanation,
-          correctOption: res.result.correctOption,
-          sourceTitle: res.result.sourceTitle,
-          sourceSection: res.result.sourceSection,
+          correct,
+          explanation: String(res.result.explanation || ''),
+          correctOption: String(res.result.correctOption || ''),
+          sourceTitle: String(res.result.sourceTitle || ''),
+          sourceSection: String(res.result.sourceSection || ''),
         };
       }
       return null;
@@ -381,10 +311,7 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
     setBusyAction(true);
     setActionError(null);
     try {
-      const res = await apiPost<{ snapshot: MpRoomSnapshot }>(
-        `/api/mp/rooms/${cleanCode}/action`,
-        { type, payload }
-      );
+      const res = await mpPerformAction(cleanCode, { type, payload });
       setSnapshot(res.snapshot);
       playGameSound('click', soundEnabled);
     } catch (err) {
@@ -398,9 +325,7 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
     setStartingRoom(true);
     setActionError(null);
     try {
-      const res = await apiPost<{ snapshot: MpRoomSnapshot }>(
-        `/api/mp/rooms/${cleanCode}/start`
-      );
+      const res = await mpStartRoom(cleanCode);
       setSnapshot(res.snapshot);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Kon spel niet starten.');
@@ -412,7 +337,7 @@ export const MultiplayerGameTab: React.FC<MultiplayerGameTabProps> = ({
   const handleEndRoom = async () => {
     setEndingRoom(true);
     try {
-      await apiPost(`/api/mp/rooms/${cleanCode}/end`);
+      await mpEndRoom(cleanCode);
       setTerminatedMessage('Je hebt dit spel definitief beëindigd voor alle spelers.');
       setSnapshot(null);
       setConfirmEndOpen(false);

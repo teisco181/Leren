@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Gamepad2, Hash, User } from 'lucide-react';
 import { auth, formatAuthErrorDutch, signInGuestAnonymously } from '../lib/firebase';
-import { apiPost } from '../lib/apiClient';
+import { mpGetRoomInfo, mpJoinRoom } from '../lib/mpClient';
 import { joinMultiplayerRoom } from '../lib/studyStore';
 import { MultiplayerRoomView } from './MultiplayerRoomView';
 import { MP_AVATARS } from './multiplayer/mpCatalog';
@@ -40,33 +40,25 @@ export const JoinMultiplayerView: React.FC<JoinMultiplayerViewProps> = ({
 
     setLoading(true);
     try {
-      // 1. Check new server-authoritative multiplayer room first
-      const infoRes = await fetch(`/api/mp/rooms/${cleanCode}/info`);
-      const contentType = infoRes.headers.get('content-type') || '';
+      // 1. Check multiplayer room (Express server or Firestore)
+      const info = await mpGetRoomInfo(cleanCode);
 
-      if (contentType.includes('application/json')) {
-        const info = (await infoRes.json()) as {
-          error?: string;
-          status?: string;
-        };
-
-        if (infoRes.ok && !info.error) {
-          if (!auth.currentUser) {
-            await signInGuestAnonymously();
-          }
-          await apiPost(`/api/mp/rooms/${cleanCode}/join`, {
-            nickname: nickname.trim(),
-            avatar,
-          });
-          // Navigate into dedicated standalone multiplayer tab route
-          window.location.assign(`${window.location.pathname}?mpRoom=${cleanCode}`);
-          return;
+      if (!info.error) {
+        if (!auth.currentUser) {
+          await signInGuestAnonymously();
         }
+        await mpJoinRoom(cleanCode, {
+          nickname: nickname.trim(),
+          avatar,
+        });
+        // Navigate into dedicated standalone multiplayer tab route
+        window.location.assign(`${window.location.pathname}?mpRoom=${cleanCode}`);
+        return;
+      }
 
-        if (infoRes.status === 410 || info.status === 'ended' || info.status === 'expired') {
-          setError(info.error || 'Deze spelkamer is beëindigd of verlopen.');
-          return;
-        }
+      if (info.status === 'ended') {
+        setError(info.error || 'Deze spelkamer is beëindigd.');
+        return;
       }
 
       // 2. Legacy Firestore fallback only if code wasn't a new room and isn't terminated

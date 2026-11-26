@@ -40,7 +40,14 @@ import {
   shuffleRunnerQuestions,
 } from '../../../lib/learnRunnersData';
 import { playGameSound } from '../../../lib/gameAudio';
-import { apiGet, apiPost, getAuthToken } from '../../../lib/apiClient';
+import {
+  mpCreateRoom,
+  mpGetRoomState,
+  mpJoinRoom,
+  mpPerformAction,
+  mpStartRoom,
+  mpSubscribeRoom,
+} from '../../../lib/mpClient';
 import { createSoloGameSession } from '../../../lib/studyStore';
 import {
   GateFeedbackState,
@@ -101,7 +108,9 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
 
   const [selectedSourceKey, setSelectedSourceKey] = useState<string>('');
   const [sourceSearch, setSourceSearch] = useState('');
-  const [maxHearts, setMaxHearts] = useState<3 | 5>(3);
+  const [heartMode, setHeartMode] = useState<'3' | '5' | 'custom'>('3');
+  const [customHearts, setCustomHearts] = useState<number>(7);
+  const maxHearts = heartMode === '3' ? 3 : heartMode === '5' ? 5 : customHearts;
   const [durationSeconds, setDurationSeconds] = useState<number>(120);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [screen, setScreen] = useState<ScreenMode>('start');
@@ -312,14 +321,7 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
 
       if (isMultiplayerRun && mpRoomCode && currentChallenge) {
         try {
-          const res = await apiPost<{
-            snapshot: MpRoomSnapshot;
-            result?: {
-              correct: boolean;
-              explanation: string;
-              correctOption: string;
-            };
-          }>(`/api/mp/rooms/${mpRoomCode}/action`, {
+          const res = await mpPerformAction(mpRoomCode, {
             type: 'answer_challenge',
             payload: {
               challengeId: currentChallenge.id,
@@ -330,8 +332,10 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
 
           setMpSnapshot(res.snapshot);
           const isCorrect = Boolean(res.result?.correct);
+          const correctOptionText = String(res.result?.correctOption || '');
+          const explanationText = String(res.result?.explanation || '');
           const correctLaneRaw = currentChallenge.options.findIndex(
-            (o) => o === res.result?.correctOption
+            (o) => o === correctOptionText
           );
           const correctLane = (
             correctLaneRaw >= 0 && correctLaneRaw <= 2 ? correctLaneRaw : pickedLane
@@ -350,7 +354,7 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
             playGameSound('correct', soundEnabled);
             setFeedbackNotice({
               correct: true,
-              text: res.result?.explanation || 'Goed gedaan!',
+              text: explanationText || 'Goed gedaan!',
             });
           } else {
             setStreak(0);
@@ -358,7 +362,7 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
             playGameSound('wrong', soundEnabled);
             setFeedbackNotice({
               correct: false,
-              text: `Juiste antwoord: ${res.result?.correctOption || ''}`,
+              text: `Juiste antwoord: ${correctOptionText}`,
             });
           }
 
@@ -603,65 +607,37 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleSelectGate, isMultiplayerRun, moveToLane, screen]);
 
-  // Multiplayer WebSocket sync when a room is created/joined inside Learn Runners
+  // Multiplayer real-time sync (WebSocket or Firestore onSnapshot) when a room is active inside Learn Runners
   useEffect(() => {
     if (!mpRoomCode || (screen !== 'mp_setup' && !(screen === 'playing' && isMultiplayerRun))) {
       return;
     }
 
-    let cancelled = false;
-    let ws: WebSocket | null = null;
-    let hbId: number | null = null;
-
-    const connect = async () => {
-      try {
-        const token = await getAuthToken();
-        if (!token || cancelled) return;
-        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(
-          `${proto}//${window.location.host}/ws?code=${mpRoomCode}&token=${encodeURIComponent(
-            token
-          )}&mode=${isMultiplayerRun ? 'game' : 'lobby'}`
-        );
-        ws.onmessage = (ev) => {
-          try {
-            const msg = JSON.parse(String(ev.data)) as { type: string; payload: unknown };
-            if (msg.type === 'room_snapshot') {
-              const snap = msg.payload as MpRoomSnapshot;
-              setMpSnapshot(snap);
-              // Automatically start playing when host starts the room if guest is waiting in lobby!
-              if (snap.status === 'active' && screen === 'mp_setup' && mpChallenges.length > 0 && snap.hostId !== userId) {
-                launchActiveMultiplayerRun(snap, mpChallenges);
-              }
-            } else if (msg.type === 'room_terminated') {
-              setMpError('Deze spelkamer is beëindigd door de spelleider.');
-              setMpSnapshot(null);
-            }
-          } catch {
-            // ignore
+    const unsubscribe = mpSubscribeRoom(
+      mpRoomCode,
+      isMultiplayerRun ? 'game' : 'lobby',
+      {
+        onSnapshot: (snap) => {
+          setMpSnapshot(snap);
+          // Automatically start playing when host starts the room if guest is waiting in lobby!
+          if (
+            snap.status === 'active' &&
+            screen === 'mp_setup' &&
+            mpChallenges.length > 0 &&
+            snap.hostId !== userId
+          ) {
+            launchActiveMultiplayerRun(snap, mpChallenges);
           }
-        };
-        hbId = window.setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'heartbeat' }));
-          }
-        }, 4500);
-      } catch {
-        // WS optional if server offline
+        },
+        onTerminated: (msg) => {
+          setMpError(msg || 'Deze spelkamer is beëindigd door de spelleider.');
+          setMpSnapshot(null);
+        },
       }
-    };
+    );
 
-    connect();
     return () => {
-      cancelled = true;
-      if (hbId !== null) window.clearInterval(hbId);
-      if (ws) {
-        try {
-          ws.close();
-        } catch {
-          // ignore
-        }
-      }
+      unsubscribe();
     };
   }, [mpRoomCode, screen, isMultiplayerRun, mpChallenges, userId]);
 
@@ -702,7 +678,8 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
     setMpBusy(true);
     setMpError(null);
     try {
-      const res = await apiPost<{ snapshot: MpRoomSnapshot }>('/api/mp/rooms', {
+      const res = await mpCreateRoom({
+        hostName: userName,
         gameId: 'learn-runners',
         title: `Learn Runners · ${selectedSource.title}`,
         difficulty: 'normal',
@@ -714,17 +691,14 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
       const code = res.snapshot.roomCode;
       setMpRoomCode(code);
       setMpSnapshot(res.snapshot);
-      const stateRes = await apiGet<{
-        snapshot: MpRoomSnapshot;
-        challenges: MpChallengeItem[];
-      }>(`/api/mp/rooms/${code}/state`);
+      const stateRes = await mpGetRoomState(code, userId);
       setMpSnapshot(stateRes.snapshot);
       setMpChallenges(stateRes.challenges);
     } catch (err) {
       setMpError(
         err instanceof Error
           ? err.message
-          : 'De online multiplayer-server is momenteel niet bereikbaar. Probeer Singleplayer of start de StudyFlow server.'
+          : 'Kon de multiplayerkamer nu niet aanmaken. Probeer het opnieuw.'
       );
     } finally {
       setMpBusy(false);
@@ -736,15 +710,10 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
     setMpBusy(true);
     setMpError(null);
     try {
-      const res = await apiPost<{ snapshot: MpRoomSnapshot }>(
-        `/api/mp/rooms/${mpRoomCode}/start`
-      );
+      const res = await mpStartRoom(mpRoomCode);
       let challengesList = mpChallenges;
       if (challengesList.length === 0) {
-        const stateRes = await apiGet<{
-          snapshot: MpRoomSnapshot;
-          challenges: MpChallengeItem[];
-        }>(`/api/mp/rooms/${mpRoomCode}/state`);
+        const stateRes = await mpGetRoomState(mpRoomCode, userId);
         challengesList = stateRes.challenges;
       }
       launchActiveMultiplayerRun(res.snapshot, challengesList);
@@ -765,10 +734,7 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
     setMpBusy(true);
     setMpError(null);
     try {
-      const joined = await apiPost<{
-        snapshot: MpRoomSnapshot;
-        challenges: MpChallengeItem[];
-      }>(`/api/mp/rooms/${clean}/join`, {
+      const joined = await mpJoinRoom(clean, {
         nickname: mpNicknameInput.trim() || userName || 'Speler',
         avatar: '🏃',
       });
@@ -948,29 +914,73 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
           )}
         </div>
 
-        {/* Singleplayer Settings: 3 or 5 Hearts & Timer */}
+        {/* Singleplayer Settings: 3, 5 or Custom Hearts & Timer */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
             <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
               Hartjes (Singleplayer)
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              {([3, 5] as const).map((cnt) => (
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['3', '5', 'custom'] as const).map((mode) => (
                 <button
-                  key={cnt}
+                  key={mode}
                   type="button"
-                  onClick={() => setMaxHearts(cnt)}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    maxHearts === cnt
+                  onClick={() => setHeartMode(mode)}
+                  className={`py-2 px-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+                    heartMode === mode
                       ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400'
                   }`}
                 >
-                  <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-                  <span>{cnt} hartjes</span>
+                  <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500 shrink-0" />
+                  <span>{mode === 'custom' ? 'Custom' : mode}</span>
                 </button>
               ))}
             </div>
+            {heartMode === 'custom' && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <label
+                  htmlFor="lr-custom-hearts"
+                  className="text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                >
+                  Aantal (1–99):
+                </label>
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCustomHearts((h) => Math.max(1, h - 1))}
+                    className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    aria-label="Minder hartjes"
+                  >
+                    -
+                  </button>
+                  <input
+                    id="lr-custom-hearts"
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={customHearts}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (Number.isNaN(val)) {
+                        setCustomHearts(1);
+                      } else {
+                        setCustomHearts(Math.max(1, Math.min(99, val)));
+                      }
+                    }}
+                    className="w-12 py-1 text-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono font-bold tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCustomHearts((h) => Math.min(99, h + 1))}
+                    className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    aria-label="Meer hartjes"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
@@ -1425,16 +1435,23 @@ export const LearnRunnersGame: React.FC<LearnRunnersGameProps> = ({
             className="flex items-center gap-1"
             aria-label={`${hearts} van ${maxHearts} hartjes over`}
           >
-            {Array.from({ length: maxHearts }).map((_, i) => (
-              <Heart
-                key={i}
-                className={`w-4 h-4 transition-transform ${
-                  i < hearts
-                    ? 'fill-rose-500 text-rose-500 scale-100'
-                    : 'text-slate-500/70 scale-90'
-                }`}
-              />
-            ))}
+            {maxHearts <= 6 ? (
+              Array.from({ length: maxHearts }).map((_, i) => (
+                <Heart
+                  key={i}
+                  className={`w-4 h-4 transition-transform ${
+                    i < hearts
+                      ? 'fill-rose-500 text-rose-500 scale-100'
+                      : 'text-slate-500/70 scale-90'
+                  }`}
+                />
+              ))
+            ) : (
+              <span className="inline-flex items-center gap-1 font-mono text-rose-300">
+                <Heart className="w-4 h-4 fill-rose-500 text-rose-500" />
+                {hearts}/{maxHearts}
+              </span>
+            )}
           </div>
         ) : (
           mpSnapshot && (

@@ -44,6 +44,10 @@ service cloud.firestore {
       return listVal is list && listVal.size() <= maxLen && (listVal.size() == 0 || listVal[0] is string);
     }
 
+    function isValidBoundedIntList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen && (listVal.size() == 0 || listVal[0] is int);
+    }
+
     // --- Entity Validation Blueprints ---
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
@@ -310,6 +314,152 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMpRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode', 'gameId', 'title', 'hostId', 'hostName', 'status', 'difficulty',
+          'durationMinutes', 'maxPlayers', 'memberIds', 'createdAtMs', 'startedAtMs',
+          'waitingSinceMs', 'waitingExpiresAtMs', 'endedAtMs', 'sourceSummary', 'challenges',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode', 'gameId', 'title', 'hostId', 'hostName', 'status', 'difficulty',
+          'durationMinutes', 'maxPlayers', 'memberIds', 'createdAtMs', 'startedAtMs',
+          'waitingSinceMs', 'waitingExpiresAtMs', 'endedAtMs', 'sourceSummary', 'challenges',
+          'createdAt', 'updatedAt'
+        ])
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && data.gameId in [
+          'escape-together', 'build-a-city', 'detective-agency', 'kingdoms',
+          'knowledge-league', 'expedition-earth', 'ecosystem', 'ultimate-workshop', 'learn-runners'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidId(data.hostId)
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80
+        && data.status in ['lobby', 'active', 'waiting', 'ended', 'expired']
+        && data.difficulty in ['easy', 'normal', 'hard']
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 60
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8
+        && isValidBoundedStringList(data.memberIds, 10)
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.startedAtMs is number && data.startedAtMs >= 0
+        && data.waitingSinceMs is number && data.waitingSinceMs >= 0
+        && data.waitingExpiresAtMs is number && data.waitingExpiresAtMs >= 0
+        && data.endedAtMs is number && data.endedAtMs >= 0
+        && data.sourceSummary is map
+        && isValidBoundedMapList(data.challenges, 50)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMpRoomPlayer(data, playerId) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'avatar', 'role', 'online', 'lastSeenAtMs', 'hasOpenedGameTab',
+          'score', 'correct', 'wrong', 'streak', 'progressPct', 'completed', 'grade',
+          'taskOrder', 'answeredIds', 'claimedTradeIds', 'worldData', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'nickname', 'avatar', 'role', 'online', 'lastSeenAtMs', 'hasOpenedGameTab',
+          'score', 'correct', 'wrong', 'streak', 'progressPct', 'completed', 'grade',
+          'taskOrder', 'answeredIds', 'claimedTradeIds', 'worldData', 'joinedAt', 'updatedAt'
+        ])
+        && data.uid == playerId
+        && isValidId(data.uid)
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 24
+        && data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 20
+        && data.role in ['host', 'player']
+        && data.online is bool
+        && data.lastSeenAtMs is number && data.lastSeenAtMs >= 0
+        && data.hasOpenedGameTab is bool
+        && data.score is int && data.score >= 0 && data.score <= 10000000
+        && data.correct is int && data.correct >= 0 && data.correct <= 10000
+        && data.wrong is int && data.wrong >= 0 && data.wrong <= 10000
+        && data.streak is int && data.streak >= 0 && data.streak <= 10000
+        && data.progressPct is int && data.progressPct >= 0 && data.progressPct <= 100
+        && data.completed is bool
+        && data.grade is number && data.grade >= 1 && data.grade <= 10
+        && isValidBoundedIntList(data.taskOrder, 60)
+        && isValidBoundedStringList(data.answeredIds, 60)
+        && isValidBoundedStringList(data.claimedTradeIds, 40)
+        && data.worldData is map
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMpFeedItem(data, entryId) {
+      return data.keys().hasAll(['id', 'uid', 'nickname', 'avatar', 'text', 'kind', 'createdAtMs', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'nickname', 'avatar', 'text', 'kind', 'createdAtMs', 'createdAt'])
+        && data.id == entryId
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 24
+        && data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 20
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.kind in ['progress', 'clue', 'trade', 'gallery', 'rating', 'system']
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMpTradeItem(data, tradeId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'fromName', 'toUid', 'offerResource', 'offerAmount',
+          'requestResource', 'requestAmount', 'acceptedBy', 'acceptedByUid',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'fromName', 'toUid', 'offerResource', 'offerAmount',
+          'requestResource', 'requestAmount', 'acceptedBy', 'acceptedByUid',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.id == tradeId
+        && isValidId(data.id)
+        && isValidId(data.fromUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 24
+        && data.toUid is string && data.toUid.size() <= 128
+        && data.offerResource in ['gold', 'food', 'knowledge']
+        && data.requestResource in ['gold', 'food', 'knowledge']
+        && data.offerAmount is int && data.offerAmount >= 1 && data.offerAmount <= 1000
+        && data.requestAmount is int && data.requestAmount >= 1 && data.requestAmount <= 1000
+        && data.acceptedBy is string && data.acceptedBy.size() <= 24
+        && data.acceptedByUid is string && data.acceptedByUid.size() <= 128
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMpWorkshopItem(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'avatar', 'machineName', 'blueprint', 'efficiencyScore',
+          'testPassed', 'likes', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'nickname', 'avatar', 'machineName', 'blueprint', 'efficiencyScore',
+          'testPassed', 'likes', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == targetUid
+        && isValidId(data.uid)
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 24
+        && data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 20
+        && data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 40
+        && data.blueprint is list && data.blueprint.size() == 12
+        && data.efficiencyScore is int && data.efficiencyScore >= 0 && data.efficiencyScore <= 100
+        && data.testPassed is bool
+        && isValidBoundedStringList(data.likes, 20)
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMpCityRating(data) {
+      return data.keys().hasAll(['targetUid', 'raterUid', 'stars', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['targetUid', 'raterUid', 'stars', 'createdAt', 'updatedAt'])
+        && isValidId(data.targetUid)
+        && isValidId(data.raterUid)
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- User Isolated Data ---
     match /users/{userId} {
       allow get: if isNonAnonOwner(userId) && isValidId(userId);
@@ -561,6 +711,276 @@ service cloud.firestore {
             playerId == request.auth.uid
             || get(/databases/$(database)/documents/gameRooms/$(roomCode)).data.hostId == request.auth.uid
           );
+      }
+    }
+
+    // --- Firestore Multiplayer Rooms (Static Hosting & Cross-Device Support) ---
+    match /mpRooms/{roomCode} {
+      // Direct GET by exact 6-digit code; LIST strictly scoped to rooms where user is a member
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if isSignedIn() && !isAnonymous() && request.auth.uid in resource.data.memberIds;
+
+      allow create: if isSignedIn() && !isAnonymous()
+        && isValidRoomCode(roomCode)
+        && isValidMpRoom(incoming(), roomCode)
+        && incoming().hostId == request.auth.uid
+        && incoming().status == 'lobby'
+        && incoming().memberIds == [request.auth.uid]
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidMpRoom(incoming(), roomCode)
+        && !(existing().status in ['ended', 'expired'])
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostId == existing().hostId
+        && incoming().gameId == existing().gameId
+        && incoming().title == existing().title
+        && incoming().difficulty == existing().difficulty
+        && incoming().durationMinutes == existing().durationMinutes
+        && incoming().maxPlayers == existing().maxPlayers
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().sourceSummary == existing().sourceSummary
+        && incoming().challenges == existing().challenges
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host starts, expires, or ends the room
+          (
+            !isAnonymous()
+            && existing().hostId == request.auth.uid
+            && incoming().memberIds == existing().memberIds
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'startedAtMs', 'waitingSinceMs', 'waitingExpiresAtMs', 'endedAtMs', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Player joins room via 6-digit code (or wakes waiting room)
+          (
+            request.auth.uid in incoming().memberIds
+            && incoming().memberIds.hasAll(existing().memberIds)
+            && incoming().memberIds.size() <= existing().maxPlayers
+            && incoming().status in ['lobby', 'active']
+            && !(existing().status == 'lobby' && incoming().status != 'lobby')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberIds', 'status', 'waitingSinceMs', 'waitingExpiresAtMs', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Joined member updates waiting/active presence status
+          (
+            request.auth.uid in existing().memberIds
+            && existing().status in ['active', 'waiting']
+            && incoming().status in ['active', 'waiting']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'waitingSinceMs', 'waitingExpiresAtMs', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && !isAnonymous()
+        && isValidRoomCode(roomCode)
+        && existing().hostId == request.auth.uid;
+
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(playerId);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && playerId == request.auth.uid
+          && isValidMpRoomPlayer(incoming(), playerId)
+          && incoming().score == 0
+          && incoming().correct == 0
+          && incoming().wrong == 0
+          && incoming().streak == 0
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired'])
+          && (
+            (playerId == get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId && incoming().role == 'host')
+            || (playerId != get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId && incoming().role == 'player')
+          );
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && playerId == request.auth.uid
+          && isValidMpRoomPlayer(incoming(), playerId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().taskOrder == existing().taskOrder
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired'])
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname', 'avatar', 'online', 'lastSeenAtMs', 'hasOpenedGameTab',
+            'score', 'correct', 'wrong', 'streak', 'progressPct', 'completed', 'grade',
+            'answeredIds', 'claimedTradeIds', 'worldData', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && (
+            playerId == request.auth.uid
+            || get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId == request.auth.uid
+          );
+      }
+
+      match /feed/{entryId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(entryId);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(entryId)
+          && isValidMpFeedItem(incoming(), entryId)
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode)/players/$(request.auth.uid))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired']);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(entryId)
+          && get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId == request.auth.uid;
+      }
+
+      match /trades/{tradeId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(tradeId);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(tradeId)
+          && isValidMpTradeItem(incoming(), tradeId)
+          && incoming().fromUid == request.auth.uid
+          && incoming().acceptedBy == ''
+          && incoming().acceptedByUid == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode)/players/$(request.auth.uid))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired']);
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(tradeId)
+          && isValidMpTradeItem(incoming(), tradeId)
+          && existing().acceptedByUid == ''
+          && existing().fromUid != request.auth.uid
+          && incoming().acceptedByUid == request.auth.uid
+          && incoming().acceptedBy.size() >= 1
+          && incoming().fromUid == existing().fromUid
+          && incoming().fromName == existing().fromName
+          && incoming().toUid == existing().toUid
+          && incoming().offerResource == existing().offerResource
+          && incoming().offerAmount == existing().offerAmount
+          && incoming().requestResource == existing().requestResource
+          && incoming().requestAmount == existing().requestAmount
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode)/players/$(request.auth.uid))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['acceptedBy', 'acceptedByUid', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(tradeId)
+          && get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId == request.auth.uid;
+      }
+
+      match /workshop/{targetUid} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(targetUid);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(targetUid)
+          && targetUid == request.auth.uid
+          && isValidMpWorkshopItem(incoming(), targetUid)
+          && incoming().likes.size() == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode)/players/$(request.auth.uid))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired']);
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(targetUid)
+          && isValidMpWorkshopItem(incoming(), targetUid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode)/players/$(request.auth.uid))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired'])
+          && (
+            (
+              targetUid == request.auth.uid
+              && incoming().likes == existing().likes
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'nickname', 'avatar', 'machineName', 'blueprint',
+                'efficiencyScore', 'testPassed', 'updatedAtMs', 'updatedAt'
+              ])
+            )
+            ||
+            (
+              targetUid != request.auth.uid
+              && request.auth.uid in incoming().likes
+              && incoming().likes.hasAll(existing().likes)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(targetUid)
+          && (
+            targetUid == request.auth.uid
+            || get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId == request.auth.uid
+          );
+      }
+
+      match /cityRatings/{ratingId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(ratingId);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(ratingId)
+          && isValidMpCityRating(incoming())
+          && incoming().raterUid == request.auth.uid
+          && incoming().targetUid != request.auth.uid
+          && ratingId == (incoming().targetUid + '_' + incoming().raterUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/mpRooms/$(roomCode)/players/$(request.auth.uid))
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired']);
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(ratingId)
+          && isValidMpCityRating(incoming())
+          && existing().raterUid == request.auth.uid
+          && incoming().raterUid == existing().raterUid
+          && incoming().targetUid == existing().targetUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && !(get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.status in ['ended', 'expired'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stars', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(ratingId)
+          && get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId == request.auth.uid;
       }
     }
   }
