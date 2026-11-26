@@ -13,6 +13,7 @@ import {
   HelpCircle,
   ListChecks,
   Plus,
+  Rocket,
   Save,
   Sparkles,
   Trash2,
@@ -47,6 +48,7 @@ interface SummariesViewProps {
   loading: boolean;
   aiEnabled?: boolean;
   onStartTest?: (stof: StudyFlowStofPayload) => void;
+  onStartLearnRunners?: (summaryId: string) => void;
 }
 
 type ManualCreateTab = 'quiz' | 'wordlist' | 'summary';
@@ -146,6 +148,7 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
   loading,
   aiEnabled = false,
   onStartTest,
+  onStartLearnRunners,
 }) => {
   const [selectedSubject, setSelectedSubject] = useState<string>('Alle');
   const [activeSummaryId, setActiveSummaryId] = useState<string | null>(null);
@@ -653,6 +656,16 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onStartLearnRunners && (
+                    <button
+                      type="button"
+                      onClick={() => onStartLearnRunners(activeSummary.id)}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Rocket className="w-3.5 h-3.5" />
+                      <span>Learn Runners</span>
+                    </button>
+                  )}
                   {onStartTest && (
                     <button
                       type="button"

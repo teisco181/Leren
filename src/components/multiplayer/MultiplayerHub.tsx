@@ -356,7 +356,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
             <span>100% Leerstof-vergrendelde Multiplayer</span>
           </div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-            8 Interactieve Multiplayer Spelwerelden
+            9 Interactieve Multiplayer Spelwerelden
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
             Kies een spel, vergrendel jouw geselecteerde bestanden of mappen als enige bron en nodig teamgenoten uit met een 6-cijferige code. Spelers spelen in een apart tabblad in hun eigen tempo en blijven met elkaar verbonden, ook als iemand even offline is.
@@ -914,7 +914,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Gamepad2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>Kies een Multiplayer Spelwereld (8)</span>
+            <span>Kies een Multiplayer Spelwereld (9)</span>
           </h3>
           <GameSkinSelector skinId={skinId} onChange={setSkinId} compact />
         </div>

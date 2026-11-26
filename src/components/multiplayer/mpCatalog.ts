@@ -7,6 +7,7 @@ import imgLeague from '../../assets/images/mp_knowledge_league_1794605220149.jpg
 import imgExpedition from '../../assets/images/mp_expedition_earth_1794605220480.jpg';
 import imgEcosystem from '../../assets/images/mp_ecosystem_1794605220814.jpg';
 import imgWorkshop from '../../assets/images/mp_ultimate_workshop_1794605220999.jpg';
+import { LEARN_RUNNERS_COVER_SVG } from '../games/learn-runners/RunnerCharacter';
 
 export interface MpGameCatalogItem {
   id: MultiplayerGameId;
@@ -136,5 +137,19 @@ export const MP_GAME_CATALOG: MpGameCatalogItem[] = [
     shortDesc:
       'Verdien machine-onderdelen via kennisopdrachten, ontwerp een blauwdruk, test de efficiëntie en like elkaars uitvindingen.',
     accentClass: 'bg-orange-600 hover:bg-orange-700',
+  },
+  {
+    id: 'learn-runners',
+    title: 'Learn Runners',
+    genre: '3-Banen Endless Runner',
+    minPlayers: 2,
+    maxPlayers: 8,
+    duration: '5–15 min',
+    minConcepts: 3,
+    minQuestions: 2,
+    image: LEARN_RUNNERS_COVER_SVG,
+    shortDesc:
+      'Ren samen over drie banen, kies de juiste antwoordpoort uit jouw leerstof en vergelijk live scores.',
+    accentClass: 'bg-sky-600 hover:bg-sky-700',
   },
 ];

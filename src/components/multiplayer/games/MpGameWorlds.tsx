@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { MpChallengeItem, MpPlayerPublic, MpRoomSnapshot } from '../../../types';
 import { CelebrationParticles } from '../../games/GameArenaFrame';
+import { LearnRunnersMpArena } from './LearnRunnersMpArena';
 
 interface ChallengeFeedback {
   correct: boolean;
@@ -246,6 +247,19 @@ export const MpGameWorlds: React.FC<MpGameWorldsProps> = ({
   );
   const [offerRes, setOfferRes] = useState<'gold' | 'food' | 'knowledge'>('gold');
   const [requestRes, setRequestRes] = useState<'gold' | 'food' | 'knowledge'>('knowledge');
+
+  if (snapshot.gameId === 'learn-runners') {
+    return (
+      <LearnRunnersMpArena
+        snapshot={snapshot}
+        myPlayer={myPlayer}
+        challenges={challenges}
+        answeredIds={answeredIds}
+        busyAction={busyAction}
+        onAnswerChallenge={onAnswerChallenge}
+      />
+    );
+  }
 
   // 1. ESCAPE TOGETHER
   if (snapshot.gameId === 'escape-together') {

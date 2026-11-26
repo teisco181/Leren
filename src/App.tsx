@@ -12,6 +12,7 @@ import {
   Gamepad2,
   LogOut,
   Menu,
+  Rocket,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ import { DashboardView } from './components/DashboardView';
 import { FilesView } from './components/FilesView';
 import { SummariesView } from './components/SummariesView';
 import { GamesView } from './components/GamesView';
+import { LearnRunnersGame } from './components/games/learn-runners/LearnRunnersGame';
 import { PracticeView } from './components/PracticeView';
 import { TestsView, PendingTestStof, IncomingTestResultData } from './components/TestsView';
 import { ResultsView } from './components/ResultsView';
@@ -121,6 +123,7 @@ const NAV_ITEMS: Array<{
   { id: 'files', label: 'Mappen & Bestanden', Icon: FolderOpen },
   { id: 'summaries', label: 'Samenvattingen', Icon: BookOpen },
   { id: 'games', label: 'Spelletjes', Icon: Gamepad2 },
+  { id: 'learn-runners', label: 'Learn Runners', Icon: Rocket },
   { id: 'practice', label: 'Oefen vragen', Icon: BrainCircuit },
   { id: 'tests', label: 'Toetsen', Icon: ClipboardCheck },
   { id: 'results', label: 'Resultaten', Icon: Award },
@@ -276,6 +279,7 @@ function StudyFlowRoot() {
   const [toolFolders, setToolFolders] = useState<ToolFolder[]>([]);
   const [testResults, setTestResults] = useState<TestResult[]>([]);
   const [pendingTestStof, setPendingTestStof] = useState<PendingTestStof | null>(null);
+  const [learnRunnersSourceKey, setLearnRunnersSourceKey] = useState<string | null>(null);
   const [savedResultNotice, setSavedResultNotice] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const seededToolsForRef = useRef<string | null>(null);
@@ -654,6 +658,10 @@ function StudyFlowRoot() {
                     setPendingTestStof({ ...stof, key: Date.now() });
                     setSection('tests');
                   }}
+                  onStartLearnRunners={(summaryId: string) => {
+                    setLearnRunnersSourceKey(`summary:${summaryId}`);
+                    setSection('learn-runners');
+                  }}
                 />
               )}
               {section === 'games' && (
@@ -667,6 +675,25 @@ function StudyFlowRoot() {
                   soloSessions={soloSessions}
                   loading={dataLoading}
                   aiEnabled={aiEnabled}
+                  onOpenJoinModal={() => setShowJoinModal(true)}
+                  onOpenLearnRunners={(sourceKey) => {
+                    setLearnRunnersSourceKey(sourceKey || null);
+                    setSection('learn-runners');
+                  }}
+                />
+              )}
+              {section === 'learn-runners' && (
+                <LearnRunnersGame
+                  userId={user.uid}
+                  userName={displayName}
+                  summaries={summaries}
+                  studySets={studySets}
+                  initialSourceKey={learnRunnersSourceKey}
+                  onNavigateToSource={(kind) => {
+                    if (kind === 'material') setSection('files');
+                    else if (kind === 'studySet') setSection('games');
+                    else setSection('summaries');
+                  }}
                   onOpenJoinModal={() => setShowJoinModal(true)}
                 />
               )}

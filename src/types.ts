@@ -283,7 +283,8 @@ export type MultiplayerGameId =
   | 'knowledge-league'
   | 'expedition-earth'
   | 'ecosystem'
-  | 'ultimate-workshop';
+  | 'ultimate-workshop'
+  | 'learn-runners';
 
 export type MpRoomStatus = 'lobby' | 'active' | 'waiting' | 'ended' | 'expired';
 
@@ -405,6 +406,7 @@ export type AppSection =
   | 'files'
   | 'summaries'
   | 'games'
+  | 'learn-runners'
   | 'practice'
   | 'tests'
   | 'results'

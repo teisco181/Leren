@@ -83,6 +83,13 @@ export const MP_GAME_SPECS: Record<
     minConcepts: 3,
     minQuestions: 3,
   },
+  "learn-runners": {
+    title: "Learn Runners",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minConcepts: 3,
+    minQuestions: 2,
+  },
 };
 
 export interface ServerChallenge extends MpChallengeItem {
@@ -221,6 +228,78 @@ function buildChallengesFromMaterial(material: AnalyzedMaterial): ServerChalleng
   return challenges;
 }
 
+function normalizeChallengesToThreeLanes(
+  challenges: ServerChallenge[],
+  material: AnalyzedMaterial,
+  seedPrefix: string
+): ServerChallenge[] {
+  const answerPool: string[] = [];
+  const seenPool = new Set<string>();
+  const pushPool = (raw: string) => {
+    const clean = (raw || "").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!seenPool.has(key)) {
+      seenPool.add(key);
+      answerPool.push(clean);
+    }
+  };
+
+  for (const c of material.concepts || []) {
+    pushPool(c.term);
+  }
+  for (const q of material.questions || []) {
+    for (const o of q.options || []) pushPool(o);
+  }
+  for (const ch of challenges) {
+    for (const o of ch.options) pushPool(o);
+  }
+
+  const threeLane: ServerChallenge[] = [];
+  challenges.forEach((ch, idx) => {
+    const correct = (ch.options[ch.correctIndex] || ch.answer || "").trim();
+    if (!correct) return;
+    const used = new Set<string>([correct.toLowerCase()]);
+    const wrongs: string[] = [];
+
+    for (let i = 0; i < ch.options.length && wrongs.length < 2; i++) {
+      const candidate = (ch.options[i] || "").trim();
+      if (!candidate) continue;
+      const key = candidate.toLowerCase();
+      if (!used.has(key)) {
+        used.add(key);
+        wrongs.push(candidate);
+      }
+    }
+
+    if (wrongs.length < 2) {
+      const shifted = [
+        ...answerPool.slice((idx * 3) % Math.max(1, answerPool.length)),
+        ...answerPool.slice(0, (idx * 3) % Math.max(1, answerPool.length)),
+      ];
+      for (const candidate of shifted) {
+        if (wrongs.length >= 2) break;
+        const key = candidate.toLowerCase();
+        if (!used.has(key)) {
+          used.add(key);
+          wrongs.push(candidate);
+        }
+      }
+    }
+
+    if (wrongs.length < 2) return;
+    const options = seededShuffle([correct, wrongs[0], wrongs[1]], `${seedPrefix}-${ch.id}-${idx}`);
+    threeLane.push({
+      ...ch,
+      options,
+      correctIndex: options.indexOf(correct),
+      answer: correct,
+    });
+  });
+
+  return threeLane;
+}
+
 function createInitialWorldData(gameId: MultiplayerGameId): Record<string, unknown> {
   switch (gameId) {
     case "escape-together":
@@ -273,6 +352,12 @@ function createInitialWorldData(gameId: MultiplayerGameId): Record<string, unkno
         machineName: "Mijn Uitvinding",
         lastTestScore: 0,
         testPassed: false,
+      };
+    case "learn-runners":
+      return {
+        distance: 0,
+        lane: 1,
+        biome: 0,
       };
   }
 }
@@ -526,13 +611,17 @@ export class MultiplayerRoomStore {
     if (!spec) {
       throw new Error("Onbekend multiplayerspel gekozen.");
     }
-    const challenges = buildChallengesFromMaterial(input.material);
+    const rawChallenges = buildChallengesFromMaterial(input.material);
+    const challenges =
+      input.gameId === "learn-runners"
+        ? normalizeChallengesToThreeLanes(rawChallenges, input.material, input.hostId)
+        : rawChallenges;
     if (
       (input.material.concepts?.length || 0) < spec.minConcepts &&
-      challenges.length < 4
+      challenges.length < (input.gameId === "learn-runners" ? 2 : 4)
     ) {
       throw new Error(
-        `Onvoldoende bruikbare leerstof voor ${spec.title}. Selecteer meer bestanden met voldoende tekst.`
+        `Onvoldoende bruikbare leerstof voor ${spec.title}. Selecteer leerstof met minimaal 3 verschillende antwoorden of begrippen.`
       );
     }
 
@@ -1263,6 +1352,12 @@ export class MultiplayerRoomStore {
       const earnedPart = partPool[player.answeredIds.length % partPool.length];
       inv[earnedPart] = (inv[earnedPart] || 0) + 1;
       player.worldData.partsInventory = inv;
+    } else if (room.gameId === "learn-runners") {
+      player.worldData.distance = Number(player.worldData.distance ?? 0) + 120;
+      player.worldData.biome = Math.floor(player.answeredIds.length / 4) % 3;
+      if (typeof payload.lane === "number") {
+        player.worldData.lane = Math.max(0, Math.min(2, Math.round(payload.lane)));
+      }
     }
   }
 

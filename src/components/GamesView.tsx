@@ -12,6 +12,7 @@ import {
   Lock,
   Palette,
   Play,
+  Rocket,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -80,6 +81,7 @@ interface GamesViewProps {
   loading: boolean;
   aiEnabled?: boolean;
   onOpenJoinModal: () => void;
+  onOpenLearnRunners?: (sourceKey?: string | null) => void;
 }
 
 const CATEGORY_TABS: Array<{ id: GameCategory; label: string }> = [
@@ -162,6 +164,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   loading,
   aiEnabled = false,
   onOpenJoinModal,
+  onOpenLearnRunners,
 }) => {
   const [hubTab, setHubTab] = useState<'singleplayer' | 'multiplayer'>('singleplayer');
   const [sourcePickerTab, setSourcePickerTab] = useState<'lists' | 'files'>(
@@ -532,7 +535,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Multiplayer (8)</span>
+              <span>Multiplayer (9)</span>
             </button>
           </div>
 
@@ -560,6 +563,45 @@ export const GamesView: React.FC<GamesViewProps> = ({
         />
       ) : (
         <div className="space-y-8">
+          {/* Featured Learn Runners Banner */}
+          {onOpenLearnRunners && (
+            <div className="rounded-2xl bg-gradient-to-r from-sky-500 via-indigo-600 to-emerald-500 p-[1.5px] shadow-sm">
+              <div className="rounded-[15px] bg-white dark:bg-[#111827] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Rocket className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      3-Banen Endless Runner · Singleplayer &amp; Multiplayer
+                    </p>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Learn Runners
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Ren door een kleurrijke 3-banen wereld, kies steeds de juiste poort uit jouw leerlijst en verken nieuwe gebieden.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const key = selectedSummaryId
+                      ? `summary:${selectedSummaryId}`
+                      : selectedSavedSetId
+                        ? `studySet:${selectedSavedSetId}`
+                        : null;
+                    onOpenLearnRunners(key);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Speel Learn Runners</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Skin Switcher Bar for All Games */}
           <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -574,7 +616,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   Spelskin: {skin.name}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Geldt voor alle 41 spellen — kies jouw favoriete arena-stijl en wissel op elk moment.
+                  Geldt voor alle spellen — kies jouw favoriete arena-stijl en wissel op elk moment.
                 </p>
               </div>
             </div>

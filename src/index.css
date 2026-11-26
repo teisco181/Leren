@@ -282,8 +282,158 @@
   .game-confetti-piece,
   .game-bg-grid-arena,
   .game-bg-stars,
-  .game-bg-arcade {
+  .game-bg-arcade,
+  .lr-bob,
+  .lr-leg-left,
+  .lr-leg-right,
+  .lr-arm-left,
+  .lr-arm-right,
+  .lr-scarf,
+  .lr-road-scroll,
+  .lr-cloud-drift,
+  .lr-hop {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   Learn Runners 3-Lane Endless Runner Animations
+   ============================================================================ */
+
+@keyframes lrBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes lrLegLeft {
+  0%, 100% {
+    transform: rotate(-22deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(22deg) translateY(-3px);
+  }
+}
+
+@keyframes lrLegRight {
+  0%, 100% {
+    transform: rotate(22deg) translateY(-3px);
+  }
+  50% {
+    transform: rotate(-22deg) translateY(0px);
+  }
+}
+
+@keyframes lrArmLeft {
+  0%, 100% {
+    transform: rotate(18deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+
+@keyframes lrArmRight {
+  0%, 100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes lrScarf {
+  0%, 100% {
+    transform: rotate(-4deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(7deg) scaleX(1.06);
+  }
+}
+
+@keyframes lrRoadScroll {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -44;
+  }
+}
+
+@keyframes lrCloudDrift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(18px);
+  }
+}
+
+@keyframes lrHop {
+  0% {
+    transform: translateY(0px) scale(1);
+  }
+  40% {
+    transform: translateY(-20px) scale(1.07);
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+}
+
+.lr-bob {
+  animation: lrBob 0.42s ease-in-out infinite;
+}
+
+.lr-leg-left {
+  transform-origin: 54px 74px;
+  animation: lrLegLeft 0.42s ease-in-out infinite;
+}
+
+.lr-leg-right {
+  transform-origin: 66px 74px;
+  animation: lrLegRight 0.42s ease-in-out infinite;
+}
+
+.lr-arm-left {
+  transform-origin: 42px 52px;
+  animation: lrArmLeft 0.42s ease-in-out infinite;
+}
+
+.lr-arm-right {
+  transform-origin: 78px 52px;
+  animation: lrArmRight 0.42s ease-in-out infinite;
+}
+
+.lr-scarf {
+  transform-origin: 54px 44px;
+  animation: lrScarf 0.55s ease-in-out infinite;
+}
+
+.lr-road-scroll {
+  animation: lrRoadScroll 0.55s linear infinite;
+}
+
+.lr-cloud-drift {
+  animation: lrCloudDrift 11s ease-in-out infinite;
+}
+
+.lr-hop {
+  animation: lrHop 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lr-paused .lr-bob,
+.lr-paused .lr-leg-left,
+.lr-paused .lr-leg-right,
+.lr-paused .lr-arm-left,
+.lr-paused .lr-arm-right,
+.lr-paused .lr-scarf,
+.lr-paused .lr-road-scroll,
+.lr-paused .lr-cloud-drift {
+  animation-play-state: paused !important;
+}
+
 
