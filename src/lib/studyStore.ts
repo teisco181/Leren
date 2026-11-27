@@ -28,6 +28,8 @@ import {
   MultiplayerMode,
   RoomStatus,
   TestResult,
+  SharedTestResultEntry,
+  SharedResultsBundle,
 } from '../types';
 
 function makeId(prefix: string): string {
@@ -1092,3 +1094,137 @@ export function subscribeGamePlayers(
     (err) => handleFirestoreError(err, OperationType.LIST, path)
   );
 }
+
+// --- Read-Only Shared Test Results ---
+const SHARE_ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+
+export function isValidSharedResultsId(shareId: string): boolean {
+  return typeof shareId === 'string' && /^[a-zA-Z0-9_-]{16,64}$/.test(shareId);
+}
+
+function generateShareId(): string {
+  const bytes = new Uint8Array(22);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += SHARE_ID_ALPHABET[bytes[i] % SHARE_ID_ALPHABET.length];
+  }
+  return `sr_${suffix}`;
+}
+
+export function buildSharedResultsUrl(shareId: string): string {
+  return `${window.location.origin}${window.location.pathname}?sharedResults=${encodeURIComponent(shareId)}`;
+}
+
+function sanitizeSharedQuestionMap(
+  raw: Record<string, string | number | boolean>
+): Record<string, string | number | boolean> {
+  const clean: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(raw || {}).slice(0, 20)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    const safeKey = k.replace(/[^a-zA-Z0-9_.\- ]/g, '').slice(0, 50);
+    if (!safeKey) continue;
+    if (typeof v === 'string') clean[safeKey] = v.slice(0, 500);
+    else if (typeof v === 'number' && Number.isFinite(v)) clean[safeKey] = v;
+    else if (typeof v === 'boolean') clean[safeKey] = v;
+  }
+  return clean;
+}
+
+export async function createSharedResultsBundle(input: {
+  ownerId: string;
+  sharedByName: string;
+  title: string;
+  subjectFilter: string;
+  results: TestResult[];
+  includeQuestions?: boolean;
+}): Promise<SharedResultsBundle> {
+  const shareId = generateShareId();
+  const path = `sharedResults/${shareId}`;
+  const includeQuestions = input.includeQuestions !== false;
+
+  const sorted = [...input.results]
+    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+    .slice(0, 50);
+
+  let entries: SharedTestResultEntry[] = sorted.map((r) => ({
+    id: (r.id || makeId('res')).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128),
+    vak: (r.vak || 'Algemeen').trim().slice(0, 100) || 'Algemeen',
+    titel: (r.titel || 'Toets').trim().slice(0, 200) || 'Toets',
+    score: Math.max(0, Math.min(Number(r.score) || 0, 100000)),
+    maxScore: Math.max(0, Math.min(Number(r.maxScore) || 0, 100000)),
+    percentage: Math.max(0, Math.min(Math.round(Number(r.percentage) || 0), 100)),
+    datum: (r.datum || new Date().toISOString()).trim().slice(0, 64),
+    vragen:
+      includeQuestions && Array.isArray(r.vragen)
+        ? r.vragen.slice(0, 150).map(sanitizeSharedQuestionMap)
+        : [],
+    createdAtMs:
+      typeof r.createdAtMs === 'number' && Number.isFinite(r.createdAtMs)
+        ? Math.max(0, Math.round(r.createdAtMs))
+        : Date.now(),
+  }));
+
+  // Keep well under Firestore's 1MB document ceiling
+  while (entries.length > 1 && JSON.stringify(entries).length > 720000) {
+    entries = entries.slice(0, entries.length - 1);
+  }
+  if (entries.length === 1 && JSON.stringify(entries).length > 720000) {
+    entries = [{ ...entries[0], vragen: entries[0].vragen.slice(0, 40) }];
+  }
+
+  const createdAtMs = Date.now();
+  const payload: SharedResultsBundle = {
+    shareId,
+    ownerId: input.ownerId,
+    sharedByName: (input.sharedByName || 'Leerling').trim().slice(0, 80) || 'Leerling',
+    title: (input.title || 'Toetsresultaten').trim().slice(0, 160) || 'Toetsresultaten',
+    subjectFilter: (input.subjectFilter || 'Alle').trim().slice(0, 100) || 'Alle',
+    results: entries,
+    createdAtMs,
+  };
+
+  try {
+    await setDoc(doc(db, path), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function getSharedResultsBundle(
+  shareId: string
+): Promise<SharedResultsBundle | null> {
+  if (!isValidSharedResultsId(shareId)) {
+    return null;
+  }
+  const path = `sharedResults/${shareId}`;
+  try {
+    const snap = await getDoc(doc(db, path));
+    if (!snap.exists()) return null;
+    return snap.data() as SharedResultsBundle;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function deleteSharedResultsBundle(shareId: string): Promise<void> {
+  if (!isValidSharedResultsId(shareId)) return;
+  const path = `sharedResults/${shareId}`;
+  try {
+    await deleteDoc(doc(db, path));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+

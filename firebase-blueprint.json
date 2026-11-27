@@ -460,6 +460,26 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["targetUid", "raterUid", "stars", "createdAt", "updatedAt"]
+    },
+    "SharedResultsBundle": {
+      "title": "SharedResultsBundle",
+      "description": "Alleen-lezen gedeelde snapshot van toetsresultaten via een unieke deellink.",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sharedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subjectFilter": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "results": { "type": "array" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shareId", "ownerId", "sharedByName", "title",
+        "subjectFilter", "results", "createdAtMs", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -534,6 +554,10 @@
     "/mpRooms/{roomCode}/cityRatings/{ratingId}": {
       "schema": { "$ref": "#/entities/MpCityRating" },
       "description": "Sterbeoordelingen per stad in Build a City."
+    },
+    "/sharedResults/{shareId}": {
+      "schema": { "$ref": "#/entities/SharedResultsBundle" },
+      "description": "Alleen-lezen gedeeld overzicht van toetsresultaten via een unieke deellink."
     }
   }
 }

@@ -39,6 +39,7 @@ import { apiGet } from './lib/apiClient';
 import {
   createTestResult,
   deleteTestResult,
+  isValidSharedResultsId,
   seedDefaultExternalTools,
   subscribeExternalTools,
   subscribeToolFolders,
@@ -59,6 +60,7 @@ import {
 import { AuthScreen } from './components/AuthScreen';
 import { JoinMultiplayerView } from './components/JoinMultiplayerView';
 import { MultiplayerGameTab } from './components/multiplayer/MultiplayerGameTab';
+import { SharedResultsView } from './components/SharedResultsView';
 import { DashboardView } from './components/DashboardView';
 import { FilesView } from './components/FilesView';
 import { GamesView } from './components/GamesView';
@@ -145,9 +147,23 @@ function detectMpRoomCode(): string {
   return code.length === 6 ? code : '';
 }
 
+function detectSharedResultsId(): string {
+  const params = new URLSearchParams(window.location.search);
+  const fromSearch = (params.get('sharedResults') || '').trim();
+  if (isValidSharedResultsId(fromSearch)) return fromSearch;
+  const hashQuery = window.location.hash.split('?')[1];
+  if (hashQuery) {
+    const fromHash = (new URLSearchParams(hashQuery).get('sharedResults') || '').trim();
+    if (isValidSharedResultsId(fromHash)) return fromHash;
+  }
+  return '';
+}
+
 function StudyFlowRoot() {
   // Standalone multiplayer game tab (?mpRoom=123456)
   const [mpRoomCode] = useState<string>(() => detectMpRoomCode());
+  // Standalone read-only shared results route (?sharedResults=sr_...)
+  const [sharedResultsId, setSharedResultsId] = useState<string>(() => detectSharedResultsId());
 
   // Public /join route detection (works both at root and under GitHub Pages repo subpaths)
   const [isJoinRoute, setIsJoinRoute] = useState<boolean>(() => detectJoinRoute());
@@ -244,10 +260,11 @@ function StudyFlowRoot() {
     }
   };
 
-  // Browser popstate / hashchange for /join
+  // Browser popstate / hashchange for /join and ?sharedResults=
   useEffect(() => {
     const onNavChange = () => {
       setIsJoinRoute(detectJoinRoute());
+      setSharedResultsId(detectSharedResultsId());
     };
     window.addEventListener('popstate', onNavChange);
     window.addEventListener('hashchange', onNavChange);
@@ -287,7 +304,7 @@ function StudyFlowRoot() {
   const savedNoticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!authReady || !user || user.isAnonymous || mpRoomCode) {
+    if (!authReady || !user || user.isAnonymous || mpRoomCode || sharedResultsId) {
       setAiEnabled(false);
       setFolders([]);
       setItems([]);
@@ -379,7 +396,7 @@ function StudyFlowRoot() {
       cancelled = true;
       unsubs.forEach((u) => u());
     };
-  }, [authReady, user, mpRoomCode]);
+  }, [authReady, user, mpRoomCode, sharedResultsId]);
 
   useEffect(() => {
     if (!aiEnabled && (section === 'practice' || section === 'notebook')) {
@@ -387,7 +404,8 @@ function StudyFlowRoot() {
     }
   }, [aiEnabled, section]);
 
-  const activeUserId = authReady && user && !user.isAnonymous && !mpRoomCode ? user.uid : null;
+  const activeUserId =
+    authReady && user && !user.isAnonymous && !mpRoomCode && !sharedResultsId ? user.uid : null;
   const desktopReminders = useDesktopReminders({
     userId: activeUserId,
     tasks,
@@ -402,6 +420,22 @@ function StudyFlowRoot() {
         roomCode={mpRoomCode}
         themePreference={themePreference}
         onChangeTheme={handleChangeTheme}
+      />
+    );
+  }
+
+  // Public read-only shared test results route (?sharedResults=...)
+  if (sharedResultsId) {
+    return (
+      <SharedResultsView
+        shareId={sharedResultsId}
+        themePreference={themePreference}
+        onChangeTheme={handleChangeTheme}
+        onExit={() => {
+          const cleanPath = window.location.pathname || '/';
+          window.history.pushState({}, '', cleanPath);
+          setSharedResultsId('');
+        }}
       />
     );
   }
@@ -762,6 +796,8 @@ function StudyFlowRoot() {
               )}
               {section === 'results' && (
                 <ResultsView
+                  userId={user.uid}
+                  userName={displayName}
                   results={testResults}
                   loading={dataLoading}
                   onDeleteResult={async (resultId) => {

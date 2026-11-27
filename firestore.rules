@@ -28,6 +28,10 @@ service cloud.firestore {
       return code is string && code.matches('^[0-9]{6}$');
     }
 
+    function isValidShareId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -258,6 +262,27 @@ service cloud.firestore {
         && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
         && data.datum is string && data.datum.size() >= 1 && data.datum.size() <= 64
         && isValidBoundedMapList(data.vragen, 150)
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedResultsBundle(data, shareId) {
+      return data.keys().hasAll([
+          'shareId', 'ownerId', 'sharedByName', 'title',
+          'subjectFilter', 'results', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareId', 'ownerId', 'sharedByName', 'title',
+          'subjectFilter', 'results', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.shareId == shareId
+        && isValidShareId(data.shareId)
+        && isValidId(data.ownerId)
+        && data.sharedByName is string && data.sharedByName.size() >= 1 && data.sharedByName.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.subjectFilter is string && data.subjectFilter.size() >= 1 && data.subjectFilter.size() <= 100
+        && isValidBoundedMapList(data.results, 50)
         && data.createdAtMs is int && data.createdAtMs >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -982,6 +1007,23 @@ service cloud.firestore {
           && isValidId(ratingId)
           && get(/databases/$(database)/documents/mpRooms/$(roomCode)).data.hostId == request.auth.uid;
       }
+    }
+
+    // --- Read-Only Shared Test Results ---
+    match /sharedResults/{shareId} {
+      // Direct GET only with high-entropy unguessable shareId; no public LIST scraping
+      allow get: if isValidShareId(shareId);
+      allow list: if isSignedIn() && !isAnonymous() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && !isAnonymous()
+        && isValidShareId(shareId)
+        && isValidSharedResultsBundle(incoming(), shareId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && !isAnonymous()
+        && isValidShareId(shareId)
+        && existing().ownerId == request.auth.uid;
     }
   }
 }

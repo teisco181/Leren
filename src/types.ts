@@ -610,3 +610,27 @@ export interface TestResult {
   updatedAt?: unknown;
 }
 
+export interface SharedTestResultEntry {
+  id: string;
+  vak: string;
+  titel: string;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  datum: string;
+  vragen: Array<Record<string, string | number | boolean>>;
+  createdAtMs: number;
+}
+
+export interface SharedResultsBundle {
+  shareId: string;
+  ownerId: string;
+  sharedByName: string;
+  title: string;
+  subjectFilter: string;
+  results: SharedTestResultEntry[];
+  createdAtMs: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
