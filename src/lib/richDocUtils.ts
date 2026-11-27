@@ -329,10 +329,19 @@ export function ensureDocumentHtml(content: string): string {
 export function htmlToPlainText(content: string): string {
   if (!content) return '';
   if (!isHtmlDocument(content)) {
-    return content.trim();
+    return content.replace(/\u00A0/g, ' ').replace(/\r\n/g, '\n').trim();
   }
   if (typeof DOMParser === 'undefined') {
-    return content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return content
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, '\n')
+      .replace(/<\/(td|th)>\s*<(td|th)\b[^>]*>/gi, '\t')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\r\n/g, '\n')
+      .replace(/[ \f\v]+/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
   const parser = new DOMParser();
@@ -370,7 +379,7 @@ export function htmlToPlainText(content: string): string {
     for (const child of Array.from(el.childNodes)) {
       walk(child);
     }
-    if (tag === 'TD' || tag === 'TH') {
+    if ((tag === 'TD' || tag === 'TH') && el.nextElementSibling) {
       chunks.push('\t');
     }
     if (isBlock) {
@@ -381,6 +390,8 @@ export function htmlToPlainText(content: string): string {
   walk(root);
   return chunks
     .join('')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\r\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

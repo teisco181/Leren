@@ -146,7 +146,7 @@ export function sendStudyFlowStofToIframe(
     payload: {
       vak: (stof.vak || 'Algemeen').trim().slice(0, 100),
       titel: (stof.titel || 'Samenvatting').trim().slice(0, 200),
-      tekst: (stof.tekst || '').trim().slice(0, 200000),
+      tekst: (stof.tekst || '').replace(/\r\n/g, '\n').trim().slice(0, 200000),
     },
   };
 
@@ -154,28 +154,95 @@ export function sendStudyFlowStofToIframe(
   return true;
 }
 
+function cleanWordlistField(value: string): string {
+  return (value || '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+function formatWordPairsLines(
+  pairs: Array<{ left: string; right: string }>
+): string {
+  const lines: string[] = [];
+  for (const pair of pairs) {
+    const left = cleanWordlistField(pair.left);
+    const right = cleanWordlistField(pair.right);
+    if (!left && !right) continue;
+    if (left && right) {
+      lines.push(`${left}\t${right}`);
+    } else {
+      lines.push(left || right);
+    }
+  }
+  return lines.join('\n');
+}
+
+function isPureTabWordlistText(tekst: string): boolean {
+  const lines = (tekst || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return false;
+  return lines.every((line) => {
+    const tabIdx = line.indexOf('\t');
+    return tabIdx > 0 && line.slice(tabIdx + 1).trim().length > 0;
+  });
+}
+
 export function buildStofFromSummary(summary: Summary): StudyFlowStofPayload {
+  const vak = (summary.subject || 'Algemeen').trim() || 'Algemeen';
+  const titel = (summary.title || 'Samenvatting').trim() || 'Samenvatting';
+
+  const validKeyTerms = Array.isArray(summary.keyTerms)
+    ? summary.keyTerms.filter(
+        (kt) => cleanWordlistField(kt.term) || cleanWordlistField(kt.definition)
+      )
+    : [];
+
+  const termsText =
+    validKeyTerms.length > 0
+      ? formatWordPairsLines(
+          validKeyTerms.map((kt) => ({
+            left: kt.term,
+            right: kt.definition,
+          }))
+        )
+      : '';
+
+  const plainContent = htmlToPlainText(summary.content || '').trim();
+  const hasSelfTest = Array.isArray(summary.selfTest) && summary.selfTest.length > 0;
+  const hasQuiz =
+    Array.isArray(summary.quizQuestions) && summary.quizQuestions.length > 0;
+
+  // Woordenlijst: stuur altijd strak als woord\tbetekenis per regel (\n) zonder kopjes of streepjes
+  if (termsText && (summary.summaryKind === 'wordlist' || (!plainContent && !hasSelfTest && !hasQuiz))) {
+    return {
+      vak,
+      titel,
+      tekst: termsText,
+    };
+  }
+
   const parts: string[] = [];
 
-  if (summary.content?.trim()) {
-    parts.push(summary.content.trim());
+  if (plainContent) {
+    parts.push(plainContent);
   }
 
-  if (Array.isArray(summary.keyTerms) && summary.keyTerms.length > 0) {
-    const termsText = summary.keyTerms
-      .map((kt) => `- ${kt.term}: ${kt.definition}`)
-      .join('\n');
-    parts.push(`Woordenlijst / Begrippen:\n${termsText}`);
+  if (termsText) {
+    parts.push(termsText);
   }
 
-  if (Array.isArray(summary.selfTest) && summary.selfTest.length > 0) {
+  if (hasSelfTest) {
     const selfText = summary.selfTest
       .map((qa, idx) => `${idx + 1}. Vraag: ${qa.question}\n   Antwoord: ${qa.answer}`)
       .join('\n');
     parts.push(`Oefenvragen:\n${selfText}`);
   }
 
-  if (Array.isArray(summary.quizQuestions) && summary.quizQuestions.length > 0) {
+  if (hasQuiz && summary.quizQuestions) {
     const quizText = summary.quizQuestions
       .map((q, idx) => {
         const correct = q.options[q.correctIndex] ?? '';
@@ -187,9 +254,9 @@ export function buildStofFromSummary(summary: Summary): StudyFlowStofPayload {
   }
 
   return {
-    vak: (summary.subject || 'Algemeen').trim() || 'Algemeen',
-    titel: (summary.title || 'Samenvatting').trim() || 'Samenvatting',
-    tekst: parts.join('\n\n').trim() || summary.title,
+    vak,
+    titel,
+    tekst: parts.join('\n\n').trim() || titel,
   };
 }
 
@@ -200,23 +267,40 @@ export function buildStofFromStudyItem(
   const vak = (overrides?.subject ?? item.subject ?? 'Algemeen').trim() || 'Algemeen';
   const titel = (overrides?.title ?? item.title ?? 'Lesstof').trim() || 'Lesstof';
   const rawContent = overrides?.content ?? item.content ?? '';
-  const tekst = htmlToPlainText(rawContent).trim() || titel;
+  const tekst = htmlToPlainText(rawContent).replace(/\r\n/g, '\n').trim() || titel;
   return { vak, titel, tekst };
 }
 
 export function buildStofFromStudySet(set: StudySet): StudyFlowStofPayload {
+  const vak = (set.subject || 'Algemeen').trim() || 'Algemeen';
+  const titel = (set.title || 'Oefenset').trim() || 'Oefenset';
+
+  const pairsList =
+    Array.isArray(set.pairs) && set.pairs.length > 0
+      ? set.pairs.map((p) => ({ left: p.term, right: p.definition }))
+      : Array.isArray(set.flashcards) && set.flashcards.length > 0
+        ? set.flashcards.map((c) => ({ left: c.front, right: c.back }))
+        : [];
+
+  const pairsText = pairsList.length > 0 ? formatWordPairsLines(pairsList) : '';
+
+  const nonWordlistQuestions = Array.isArray(set.questions)
+    ? set.questions.filter((q) => q.sourceSection !== 'Woordenlijst')
+    : [];
+
+  // Als de oefenset uit woordparen bestaat (en geen losse niet-woordenlijstvragen heeft), stuur strak woord\tbetekenis per regel
+  if (pairsText && nonWordlistQuestions.length === 0) {
+    return {
+      vak,
+      titel,
+      tekst: pairsText,
+    };
+  }
+
   const parts: string[] = [];
 
-  if (Array.isArray(set.pairs) && set.pairs.length > 0) {
-    const pairsText = set.pairs
-      .map((p) => `- ${p.term}: ${p.definition}`)
-      .join('\n');
-    parts.push(`Begrippen:\n${pairsText}`);
-  } else if (Array.isArray(set.flashcards) && set.flashcards.length > 0) {
-    const cardsText = set.flashcards
-      .map((c) => `- ${c.front}: ${c.back}`)
-      .join('\n');
-    parts.push(`Begrippen:\n${cardsText}`);
+  if (pairsText) {
+    parts.push(pairsText);
   }
 
   if (Array.isArray(set.questions) && set.questions.length > 0) {
@@ -231,9 +315,9 @@ export function buildStofFromStudySet(set: StudySet): StudyFlowStofPayload {
   }
 
   return {
-    vak: (set.subject || 'Algemeen').trim() || 'Algemeen',
-    titel: (set.title || 'Oefenset').trim() || 'Oefenset',
-    tekst: parts.join('\n\n').trim() || set.title,
+    vak,
+    titel,
+    tekst: parts.join('\n\n').trim() || titel,
   };
 }
 
@@ -252,6 +336,16 @@ export function combineStofPayloads(items: StudyFlowStofPayload[]): StudyFlowSto
     items.length <= 2
       ? items.map((i) => i.titel).join(' + ')
       : `${items[0].titel} + ${items.length - 1} andere`;
+
+  // Als alle geselecteerde bronnen pure tab-gescheiden woordenlijsten zijn, voeg ze zonder kopjes samen
+  if (items.every((item) => isPureTabWordlistText(item.tekst))) {
+    return {
+      vak,
+      titel,
+      tekst: items.map((item) => item.tekst.trim()).join('\n'),
+    };
+  }
+
   const tekst = items
     .map((item) => `=== ${item.titel} (${item.vak}) ===\n${item.tekst}`)
     .join('\n\n')
