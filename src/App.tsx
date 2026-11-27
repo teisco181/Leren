@@ -2,7 +2,6 @@ import React, { Component, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
-  BookOpen,
   BrainCircuit,
   Calendar,
   CheckCircle2,
@@ -12,7 +11,6 @@ import {
   Gamepad2,
   LogOut,
   Menu,
-  Rocket,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -63,9 +61,7 @@ import { JoinMultiplayerView } from './components/JoinMultiplayerView';
 import { MultiplayerGameTab } from './components/multiplayer/MultiplayerGameTab';
 import { DashboardView } from './components/DashboardView';
 import { FilesView } from './components/FilesView';
-import { SummariesView } from './components/SummariesView';
 import { GamesView } from './components/GamesView';
-import { LearnRunnersGame } from './components/games/learn-runners/LearnRunnersGame';
 import { PracticeView } from './components/PracticeView';
 import { TestsView, PendingTestStof, IncomingTestResultData } from './components/TestsView';
 import { ResultsView } from './components/ResultsView';
@@ -120,10 +116,8 @@ const NAV_ITEMS: Array<{
   Icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'dashboard', label: 'Dashboard', Icon: Calendar },
-  { id: 'files', label: 'Mappen & Bestanden', Icon: FolderOpen },
-  { id: 'summaries', label: 'Samenvattingen', Icon: BookOpen },
+  { id: 'files', label: 'Documenten & Samenvattingen', Icon: FolderOpen },
   { id: 'games', label: 'Spelletjes', Icon: Gamepad2 },
-  { id: 'learn-runners', label: 'Learn Runners', Icon: Rocket },
   { id: 'practice', label: 'Oefen vragen', Icon: BrainCircuit },
   { id: 'tests', label: 'Toetsen', Icon: ClipboardCheck },
   { id: 'results', label: 'Resultaten', Icon: Award },
@@ -279,7 +273,14 @@ function StudyFlowRoot() {
   const [toolFolders, setToolFolders] = useState<ToolFolder[]>([]);
   const [testResults, setTestResults] = useState<TestResult[]>([]);
   const [pendingTestStof, setPendingTestStof] = useState<PendingTestStof | null>(null);
-  const [learnRunnersSourceKey, setLearnRunnersSourceKey] = useState<string | null>(null);
+  const [learnRunnersLaunch, setLearnRunnersLaunch] = useState<{
+    sourceKey: string | null;
+    nonce: number;
+  } | null>(null);
+  const [filesTabLaunch, setFilesTabLaunch] = useState<{
+    tab: 'docs' | 'summaries';
+    nonce: number;
+  } | null>(null);
   const [savedResultNotice, setSavedResultNotice] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const seededToolsForRef = useRef<string | null>(null);
@@ -632,7 +633,17 @@ function StudyFlowRoot() {
                   loading={dataLoading}
                   aiEnabled={aiEnabled}
                   desktopReminders={desktopReminders}
-                  onNavigateSection={(sec) => setSection(sec)}
+                  onNavigateSection={(sec) => {
+                    if (sec === 'files-summaries') {
+                      setFilesTabLaunch({ tab: 'summaries', nonce: Date.now() });
+                      setSection('files');
+                    } else {
+                      if (sec === 'files') {
+                        setFilesTabLaunch({ tab: 'docs', nonce: Date.now() });
+                      }
+                      setSection(sec);
+                    }
+                  }}
                 />
               )}
               {section === 'files' && (
@@ -640,27 +651,21 @@ function StudyFlowRoot() {
                   userId={user.uid}
                   folders={folders}
                   items={items}
-                  loading={dataLoading}
-                  onStartTest={(stof: StudyFlowStofPayload) => {
-                    setPendingTestStof({ ...stof, key: Date.now() });
-                    setSection('tests');
-                  }}
-                />
-              )}
-              {section === 'summaries' && (
-                <SummariesView
-                  userId={user.uid}
                   summaries={summaries}
-                  items={items}
                   loading={dataLoading}
                   aiEnabled={aiEnabled}
+                  initialViewTab={filesTabLaunch}
+                  onClearInitialViewTab={() => setFilesTabLaunch(null)}
                   onStartTest={(stof: StudyFlowStofPayload) => {
                     setPendingTestStof({ ...stof, key: Date.now() });
                     setSection('tests');
                   }}
                   onStartLearnRunners={(summaryId: string) => {
-                    setLearnRunnersSourceKey(`summary:${summaryId}`);
-                    setSection('learn-runners');
+                    setLearnRunnersLaunch({
+                      sourceKey: `summary:${summaryId}`,
+                      nonce: Date.now(),
+                    });
+                    setSection('games');
                   }}
                 />
               )}
@@ -676,25 +681,16 @@ function StudyFlowRoot() {
                   loading={dataLoading}
                   aiEnabled={aiEnabled}
                   onOpenJoinModal={() => setShowJoinModal(true)}
-                  onOpenLearnRunners={(sourceKey) => {
-                    setLearnRunnersSourceKey(sourceKey || null);
-                    setSection('learn-runners');
+                  learnRunnersLaunch={learnRunnersLaunch}
+                  onClearLearnRunnersLaunch={() => setLearnRunnersLaunch(null)}
+                  onNavigateSection={(sec) => {
+                    if (sec === 'files-summaries') {
+                      setFilesTabLaunch({ tab: 'summaries', nonce: Date.now() });
+                      setSection('files');
+                    } else {
+                      setSection(sec);
+                    }
                   }}
-                />
-              )}
-              {section === 'learn-runners' && (
-                <LearnRunnersGame
-                  userId={user.uid}
-                  userName={displayName}
-                  summaries={summaries}
-                  studySets={studySets}
-                  initialSourceKey={learnRunnersSourceKey}
-                  onNavigateToSource={(kind) => {
-                    if (kind === 'material') setSection('files');
-                    else if (kind === 'studySet') setSection('games');
-                    else setSection('summaries');
-                  }}
-                  onOpenJoinModal={() => setShowJoinModal(true)}
                 />
               )}
               {section === 'practice' && aiEnabled && (
@@ -703,12 +699,21 @@ function StudyFlowRoot() {
                   userName={displayName}
                   folders={folders}
                   items={items}
+                  summaries={summaries}
+                  studySets={studySets}
                   loading={dataLoading}
                 />
               )}
               {section === 'tests' && (
                 <TestsView
                   pendingStof={pendingTestStof}
+                  summaries={summaries}
+                  items={items}
+                  folders={folders}
+                  studySets={studySets}
+                  onSelectStof={(stof: StudyFlowStofPayload) => {
+                    setPendingTestStof({ ...stof, key: Date.now() });
+                  }}
                   onClearPendingStof={() => setPendingTestStof(null)}
                   onSaveResult={async (incoming: IncomingTestResultData) => {
                     const createdAtMs = Date.now();

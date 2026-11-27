@@ -16,6 +16,7 @@ import {
 import { AnalyzedMaterial, Folder, StudyItem } from '../types';
 import { postAiJson } from '../lib/apiClient';
 import { checkSoloGameSufficiency } from '../lib/newGamesData';
+import { htmlToPlainText } from '../lib/richDocUtils';
 
 interface MaterialSelectorProps {
   folders: Folder[];
@@ -168,7 +169,7 @@ export const MaterialSelector: React.FC<MaterialSelectorProps> = ({
           title: it.title,
           type: it.type,
           subject: it.subject || '',
-          content: it.content || '',
+          content: htmlToPlainText(it.content || ''),
         })),
       });
 
@@ -301,7 +302,7 @@ export const MaterialSelector: React.FC<MaterialSelectorProps> = ({
                                   className="flex items-center justify-between gap-2 text-[11px] py-1"
                                 >
                                   <span className="truncate text-slate-700 dark:text-slate-300">
-                                    • {ci.title} ({formatFileType(ci.type)}, {ci.content.length} tekens)
+                                    • {ci.title} ({formatFileType(ci.type)}, {htmlToPlainText(ci.content || '').length} tekens)
                                   </span>
                                   <button
                                     type="button"
@@ -377,13 +378,16 @@ export const MaterialSelector: React.FC<MaterialSelectorProps> = ({
                       </button>
                     </div>
 
-                    {isPreview && (
-                      <div className="px-3 pb-3 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">
-                        {it.content.trim()
-                          ? `${it.content.slice(0, 380)}${it.content.length > 380 ? '...' : ''}`
-                          : '(Geen tekst aanwezig in dit bestand)'}
-                      </div>
-                    )}
+                    {isPreview && (() => {
+                      const plain = htmlToPlainText(it.content || '').trim();
+                      return (
+                        <div className="px-3 pb-3 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">
+                          {plain
+                            ? `${plain.slice(0, 380)}${plain.length > 380 ? '...' : ''}`
+                            : '(Geen tekst aanwezig in dit bestand)'}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}

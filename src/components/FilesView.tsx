@@ -1,22 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowUpDown,
-  Bold,
-  Check,
+  BookOpen,
   ChevronRight,
   ClipboardCheck,
-  Code,
   Edit3,
-  ExternalLink,
-  Eye,
   FileText,
   Folder as FolderIcon,
+  FolderOpen,
   FolderPlus,
   Globe,
-  Heading2,
-  Italic,
   Link2,
-  List,
   Plus,
   Search,
   Trash2,
@@ -24,7 +19,7 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import { Folder, StudyFlowStofPayload, StudyItem } from '../types';
+import { Folder, StudyFlowStofPayload, StudyItem, Summary } from '../types';
 import { apiPost } from '../lib/apiClient';
 import { buildStofFromStudyItem } from '../lib/formulierPro';
 import {
@@ -37,16 +32,23 @@ import {
 } from '../lib/studyStore';
 import { extractStudyDocument } from '../lib/docParser';
 import { cachePdfLocally, getCachedPdfLocally } from '../lib/localPdfCache';
+import { ensureDocumentHtml, htmlToPlainText } from '../lib/richDocUtils';
 import { ConfirmModal } from './ConfirmModal';
-import { MarkdownView } from './MarkdownView';
+import { RichDocumentEditor } from './RichDocumentEditor';
+import { SummariesView } from './SummariesView';
 import { ListSkeleton } from './Skeletons';
 
 interface FilesViewProps {
   userId: string;
   folders: Folder[];
   items: StudyItem[];
+  summaries: Summary[];
   loading: boolean;
+  aiEnabled?: boolean;
+  initialViewTab?: { tab: 'docs' | 'summaries'; nonce: number } | null;
+  onClearInitialViewTab?: () => void;
   onStartTest?: (stof: StudyFlowStofPayload) => void;
+  onStartLearnRunners?: (summaryId: string) => void;
 }
 
 const FOLDER_COLORS = [
@@ -64,9 +66,15 @@ export const FilesView: React.FC<FilesViewProps> = ({
   userId,
   folders,
   items,
+  summaries,
   loading,
+  aiEnabled = false,
+  initialViewTab,
+  onClearInitialViewTab,
   onStartTest,
+  onStartLearnRunners,
 }) => {
+  const [activeViewTab, setActiveViewTab] = useState<'docs' | 'summaries'>('docs');
   const [currentFolderId, setCurrentFolderId] = useState<string>('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,13 +88,12 @@ export const FilesView: React.FC<FilesViewProps> = ({
   const [folderColor, setFolderColor] = useState(FOLDER_COLORS[0]);
   const [folderBusy, setFolderBusy] = useState(false);
 
-  // Item Editor state
+  // Item Editor state (Google Docs-style editor for notes AND converted PDF/DOCX/PPTX/TXT)
   const [editTitle, setEditTitle] = useState('');
   const [editSubject, setEditSubject] = useState('');
   const [editContent, setEditContent] = useState('');
-  const [notePreviewMode, setNotePreviewMode] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [pdfTab, setPdfTab] = useState<'viewer' | 'text'>('viewer');
+  const [pdfTab, setPdfTab] = useState<'editor' | 'viewer'>('editor');
   const [localPdfUrl, setLocalPdfUrl] = useState<string | null>(null);
 
   // Upload status & errors
@@ -109,23 +116,44 @@ export const FilesView: React.FC<FilesViewProps> = ({
   const [deleting, setDeleting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const lastSavedSnapshotRef = useRef<{
+    id: string;
+    title: string;
+    subject: string;
+    content: string;
+  } | null>(null);
 
   const selectedItem = useMemo(
     () => items.find((i) => i.id === selectedItemId) || null,
     [items, selectedItemId]
   );
 
-  // Sync editor state when selecting an item
+  // Sync sub-tab when launched from another view (Dashboard / Games)
   useEffect(() => {
-    if (!selectedItem) return;
+    if (!initialViewTab) return;
+    setActiveViewTab(initialViewTab.tab);
+    onClearInitialViewTab?.();
+  }, [initialViewTab, onClearInitialViewTab]);
+
+  // Sync editor state when selecting an item (auto-converts PDF/markdown/plain text to editable HTML)
+  useEffect(() => {
+    if (!selectedItem) {
+      lastSavedSnapshotRef.current = null;
+      return;
+    }
+    const initialHtml = ensureDocumentHtml(selectedItem.content);
+    lastSavedSnapshotRef.current = {
+      id: selectedItem.id,
+      title: selectedItem.title,
+      subject: selectedItem.subject,
+      content: initialHtml,
+    };
     setEditTitle(selectedItem.title);
     setEditSubject(selectedItem.subject);
-    setEditContent(selectedItem.content);
+    setEditContent(initialHtml);
     setSaveStatus('idle');
-    setNotePreviewMode(false);
-    setPdfTab('viewer');
+    setPdfTab('editor');
 
     if (selectedItem.type === 'pdf') {
       if (selectedItem.fileDataUrl) {
@@ -140,29 +168,42 @@ export const FilesView: React.FC<FilesViewProps> = ({
     }
   }, [selectedItem?.id]);
 
-  // Auto-save note changes (debounced 750ms)
+  // Auto-save document changes for all editable documents (notes, converted PDFs, DOCX, PPTX, TXT)
   useEffect(() => {
-    if (!selectedItem || selectedItem.type !== 'note') return;
+    if (!selectedItem) return;
+    const snap = lastSavedSnapshotRef.current;
+    if (!snap || snap.id !== selectedItem.id) return;
     if (
-      editTitle === selectedItem.title &&
-      editSubject === selectedItem.subject &&
-      editContent === selectedItem.content
+      editTitle === snap.title &&
+      editSubject === snap.subject &&
+      editContent === snap.content
     ) {
       return;
     }
 
     setSaveStatus('saving');
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    const itemId = selectedItem.id;
+    const nextTitle = editTitle || 'Naamloos document';
+    const nextSubject = editSubject;
+    const nextContent = editContent;
+
     saveTimerRef.current = window.setTimeout(async () => {
       try {
-        await updateStudyItem(userId, selectedItem.id, {
-          title: editTitle || 'Naamloze notitie',
-          subject: editSubject,
-          content: editContent,
+        await updateStudyItem(userId, itemId, {
+          title: nextTitle,
+          subject: nextSubject,
+          content: nextContent,
         });
+        lastSavedSnapshotRef.current = {
+          id: itemId,
+          title: nextTitle,
+          subject: nextSubject,
+          content: nextContent,
+        };
         setSaveStatus('saved');
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : 'Kon notitie niet opslaan.');
+        setActionError(err instanceof Error ? err.message : 'Kon document niet opslaan.');
         setSaveStatus('idle');
       }
     }, 750);
@@ -208,7 +249,7 @@ export const FilesView: React.FC<FilesViewProps> = ({
         return (
           item.title.toLowerCase().includes(q) ||
           item.subject.toLowerCase().includes(q) ||
-          item.content.toLowerCase().includes(q)
+          htmlToPlainText(item.content || '').toLowerCase().includes(q)
         );
       }
       return (item.folderId || '') === currentFolderId;
@@ -256,14 +297,14 @@ export const FilesView: React.FC<FilesViewProps> = ({
     try {
       const id = await createStudyItem(userId, {
         folderId: currentFolderId,
-        title: 'Nieuwe studienotitie',
+        title: 'Nieuw studiedocument',
         type: 'note',
         subject: currentFolder?.subject || 'Algemeen',
-        content: '# Nieuwe studienotitie\n\nBegin hier met aantekeningen...\n',
+        content: '<h1>Nieuw studiedocument</h1><p>Begin hier met schrijven, maak kopjes, checklists of tabellen...</p>',
       });
       setSelectedItemId(id);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Kon notitie niet aanmaken.');
+      setActionError(err instanceof Error ? err.message : 'Kon document niet aanmaken.');
     }
   };
 
@@ -273,6 +314,7 @@ export const FilesView: React.FC<FilesViewProps> = ({
     e.target.value = '';
     setUploadingPdf(true);
     setActionError(null);
+    setActionNotice(null);
     try {
       const extracted = await extractStudyDocument(file);
       const id = await createStudyItem(userId, {
@@ -280,7 +322,7 @@ export const FilesView: React.FC<FilesViewProps> = ({
         title: extracted.title,
         type: extracted.type,
         subject: currentFolder?.subject || 'Algemeen',
-        content: extracted.text,
+        content: extracted.html || extracted.text,
         fileDataUrl: extracted.dataUrl,
         fileName: file.name,
         fileSize: file.size,
@@ -291,8 +333,13 @@ export const FilesView: React.FC<FilesViewProps> = ({
       }
       if (extracted.warning) {
         setActionError(extracted.warning);
+      } else if (extracted.type === 'pdf') {
+        setActionNotice(
+          `PDF "${extracted.title}" automatisch omgezet naar een bewerkbaar document.`
+        );
       }
       setSelectedItemId(id);
+      setPdfTab('editor');
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Kon dit bestand niet verwerken.'
@@ -300,21 +347,6 @@ export const FilesView: React.FC<FilesViewProps> = ({
     } finally {
       setUploadingPdf(false);
     }
-  };
-
-  const insertMarkdownSnippet = (before: string, after = '') => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const selected = editContent.slice(start, end);
-    const updated =
-      editContent.slice(0, start) + before + (selected || 'tekst') + after + editContent.slice(end);
-    setEditContent(updated);
-    setTimeout(() => {
-      el.focus();
-      el.setSelectionRange(start + before.length, start + before.length + (selected || 'tekst').length);
-    }, 0);
   };
 
   const handleImportUrlSubmit = async (e: React.FormEvent) => {
@@ -340,7 +372,7 @@ export const FilesView: React.FC<FilesViewProps> = ({
         title: importTitleOverride.trim() || imported.title,
         type: 'note',
         subject: importSubjectOverride.trim() || currentFolder?.subject || imported.subject || 'Algemeen',
-        content: imported.content,
+        content: ensureDocumentHtml(imported.content),
         driveUrl: imported.sourceUrl,
         mimeType: imported.mimeType,
       });
@@ -350,7 +382,6 @@ export const FilesView: React.FC<FilesViewProps> = ({
       setImportTitleOverride('');
       setImportSubjectOverride('');
       setSelectedItemId(newId);
-      setNotePreviewMode(true);
       if (imported.notice) {
         setActionNotice(imported.notice);
       }
@@ -379,75 +410,118 @@ export const FilesView: React.FC<FilesViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header & Action Bar */}
+      {/* Unified Header + Tab Switcher (Mappen & Documenten / Samenvattingen & Lijsten) */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Mappen &amp; Bestanden
+            Documenten &amp; Samenvattingen
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-            Beheer je vakmappen, notities en PDF-bestanden overzichtelijk op één plek.
+            Maak rijke documenten, zet PDF&apos;s automatisch om naar bewerkbare tekst en beheer al je samenvattingen, woordenlijsten en vragenlijsten.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="inline-flex p-1 rounded-xl bg-slate-200/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 self-start lg:self-auto">
           <button
             type="button"
-            onClick={() => {
-              setFolderModalMode('create');
-              setEditingFolder(null);
-              setFolderName('');
-              setFolderSubject(currentFolder?.subject || '');
-              setFolderColor(FOLDER_COLORS[0]);
-            }}
-            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap shrink-0"
+            onClick={() => setActiveViewTab('docs')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              activeViewTab === 'docs'
+                ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
           >
-            <FolderPlus className="w-4 h-4" />
-            <span>Nieuwe map</span>
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>Mappen &amp; Documenten ({items.length})</span>
           </button>
-
           <button
             type="button"
-            onClick={handleNewNote}
-            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-2 whitespace-nowrap shrink-0"
+            onClick={() => setActiveViewTab('summaries')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              activeViewTab === 'summaries'
+                ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
           >
-            <Plus className="w-4 h-4" />
-            <span>Nieuwe notitie</span>
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Samenvattingen &amp; Lijsten ({summaries.length})</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setImportUrl('');
-              setImportTitleOverride('');
-              setImportSubjectOverride(currentFolder?.subject || '');
-              setImportModalError(null);
-              setUrlModalOpen(true);
-            }}
-            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap shrink-0"
-          >
-            <Link2 className="w-4 h-4" />
-            <span>Link uitlezen</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={uploadingPdf}
-            onClick={() => fileInputRef.current?.click()}
-            className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            <Upload className="w-4 h-4" />
-            <span>{uploadingPdf ? 'Bestand lezen...' : 'Bestand uploaden'}</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,.docx,.pptx,.txt,.md,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
         </div>
       </div>
+
+      {activeViewTab === 'summaries' ? (
+        <SummariesView
+          embedded
+          userId={userId}
+          summaries={summaries}
+          items={items}
+          loading={false}
+          aiEnabled={aiEnabled}
+          onStartTest={onStartTest}
+          onStartLearnRunners={onStartLearnRunners}
+        />
+      ) : (
+        <>
+          {/* Docs Action Bar */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderModalMode('create');
+                  setEditingFolder(null);
+                  setFolderName('');
+                  setFolderSubject(currentFolder?.subject || '');
+                  setFolderColor(FOLDER_COLORS[0]);
+                }}
+                className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <FolderPlus className="w-4 h-4" />
+                <span>Nieuwe map</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleNewNote}
+                className="px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Nieuw document</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setImportUrl('');
+                  setImportTitleOverride('');
+                  setImportSubjectOverride(currentFolder?.subject || '');
+                  setImportModalError(null);
+                  setUrlModalOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <Link2 className="w-4 h-4" />
+                <span>Link uitlezen</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={uploadingPdf}
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                <Upload className="w-4 h-4" />
+                <span>{uploadingPdf ? 'PDF omzetten...' : 'PDF / Bestand uploaden'}</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.pptx,.txt,.md,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </div>
+          </div>
 
       {actionError && (
         <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-3">
@@ -532,12 +606,12 @@ export const FilesView: React.FC<FilesViewProps> = ({
         </div>
       </div>
 
-      {/* Main Split: File Explorer + Active Viewer/Editor */}
+      {/* Main Split: File Explorer + Active Google-Docs Document Editor */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left List */}
         <div
           className={`${
-            selectedItem ? 'lg:col-span-5' : 'lg:col-span-12'
+            selectedItem ? 'lg:col-span-4' : 'lg:col-span-12'
           } space-y-4`}
         >
           {/* Subfolders Grid */}
@@ -689,250 +763,96 @@ export const FilesView: React.FC<FilesViewProps> = ({
           </div>
         </div>
 
-        {/* Right Viewer / Rich-Text Note Editor */}
+        {/* Right: Google Docs-style Rich Document Editor OR Original PDF Viewer */}
         {selectedItem && (
-          <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden">
-            {/* Editor Top Bar */}
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                {selectedItem.type === 'note' ? (
-                  <input
-                    type="text"
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    className="w-full text-base font-bold bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
-                  />
-                ) : (
-                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {selectedItem.title}
-                  </h3>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {onStartTest && (
+          <div className="lg:col-span-8">
+            {selectedItem.type === 'pdf' && pdfTab === 'viewer' ? (
+              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setPdfTab('editor')}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Terug naar bewerkbaar document</span>
+                    </button>
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                      Originele PDF: {selectedItem.title}
+                    </span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      onStartTest(
-                        buildStofFromStudyItem(
-                          selectedItem,
-                          selectedItem.type === 'note'
-                            ? {
-                                title: editTitle,
-                                subject: editSubject,
-                                content: editContent,
-                              }
-                            : undefined
-                        )
-                      )
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    onClick={() => setSelectedItemId(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                    aria-label="Sluiten"
                   >
-                    <ClipboardCheck className="w-3.5 h-3.5" />
-                    <span>Maak toets hiervan</span>
+                    <X className="w-4 h-4" />
                   </button>
-                )}
-
-                {selectedItem.driveUrl && (
-                  <a
-                    href={selectedItem.driveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Bron openen</span>
-                  </a>
-                )}
-
-                {/* Move Folder Dropdown */}
-                <select
-                  value={selectedItem.folderId}
-                  onChange={(e) =>
-                    updateStudyItem(userId, selectedItem.id, { folderId: e.target.value })
-                  }
-                  title="Verplaats naar map"
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 max-w-[140px]"
-                >
-                  <option value="">Hoofdmap</option>
-                  {folders.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedItemId(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  aria-label="Sluiten"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* NOTE EDITOR */}
-            {selectedItem.type === 'note' && (
-              <div className="p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => insertMarkdownSnippet('## ', '')}
-                      className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      title="Koptekst"
-                    >
-                      <Heading2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertMarkdownSnippet('**', '**')}
-                      className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      title="Vet"
-                    >
-                      <Bold className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertMarkdownSnippet('*', '*')}
-                      className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      title="Cursief"
-                    >
-                      <Italic className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertMarkdownSnippet('- ', '')}
-                      className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      title="Opsomming"
-                    >
-                      <List className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertMarkdownSnippet('`', '`')}
-                      className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      title="Code"
-                    >
-                      <Code className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="text"
-                      value={editSubject}
-                      onChange={(e) => setEditSubject(e.target.value)}
-                      placeholder="Vak"
-                      className="w-28 px-2.5 py-1 rounded-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
-                    />
-                    <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                      {saveStatus === 'saving' && 'Opslaan...'}
-                      {saveStatus === 'saved' && (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          Opgeslagen
-                        </>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setNotePreviewMode((v) => !v)}
-                      className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      {notePreviewMode ? (
-                        <>
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Bewerken</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Voorbeeld</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
                 </div>
-
-                {notePreviewMode ? (
-                  <div className="min-h-[380px] p-2">
-                    <MarkdownView content={editContent} />
-                  </div>
-                ) : (
-                  <textarea
-                    ref={textareaRef}
-                    value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
-                    rows={16}
-                    placeholder="Schrijf hier je samenvatting of aantekeningen..."
-                    className="w-full min-h-[380px] p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                  />
-                )}
-              </div>
-            )}
-
-            {/* UPLOADED DOCUMENT VIEWER (PDF / DOCX / PPTX / TXT) */}
-            {selectedItem.type !== 'note' && (
-              <div className="p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900">
-                    {selectedItem.type === 'pdf' && (
-                      <button
-                        type="button"
-                        onClick={() => setPdfTab('viewer')}
-                        className={`px-3 py-1 rounded-md text-xs font-medium ${
-                          pdfTab === 'viewer'
-                            ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        PDF-weergave
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setPdfTab('text')}
-                      className={`px-3 py-1 rounded-md text-xs font-medium ${
-                        selectedItem.type !== 'pdf' || pdfTab === 'text'
-                          ? 'bg-white dark:bg-[#161D2B] text-slate-900 dark:text-slate-100 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      Geëxtraheerde leerstof ({typeLabel(selectedItem)})
-                    </button>
-                  </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    {Math.round((selectedItem.fileSize || 0) / 1024)} KB
-                  </span>
-                </div>
-
-                {selectedItem.type === 'pdf' && pdfTab === 'viewer' ? (
-                  localPdfUrl ? (
+                <div className="p-4">
+                  {localPdfUrl ? (
                     <iframe
                       title={selectedItem.title}
                       src={localPdfUrl}
-                      className="w-full h-[480px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+                      className="w-full h-[640px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
                     />
                   ) : (
-                    <div className="p-8 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-600 dark:text-slate-400">
-                      Dit PDF-bestand is groter dan 650 KB en wordt op dit apparaat alleen als
-                      geëxtraheerde tekst getoond. Gebruik het tabblad &ldquo;Geëxtraheerde leerstof&rdquo;.
+                    <div className="p-10 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2 text-sm text-slate-600 dark:text-slate-400">
+                      <p className="font-semibold text-slate-800 dark:text-slate-200">
+                        Origineel PDF-bestand is groter dan 650 KB
+                      </p>
+                      <p className="text-xs">
+                        De volledige tekst is al automatisch omgezet naar een bewerkbaar Google Document. Klik hierboven op &ldquo;Terug naar bewerkbaar document&rdquo;.
+                      </p>
                     </div>
-                  )
-                ) : (
-                  <pre className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed whitespace-pre-wrap max-h-[480px] overflow-y-auto text-slate-700 dark:text-slate-300">
-                    {selectedItem.content || 'Geen leesbare tekst gevonden in dit bestand.'}
-                  </pre>
-                )}
+                  )}
+                </div>
               </div>
+            ) : (
+              <RichDocumentEditor
+                docId={selectedItem.id}
+                title={editTitle}
+                subject={editSubject}
+                content={editContent}
+                folderId={selectedItem.folderId}
+                folders={folders}
+                driveUrl={selectedItem.driveUrl}
+                badgeLabel={
+                  selectedItem.type === 'pdf'
+                    ? 'PDF → Bewerkbaar document'
+                    : typeLabel(selectedItem)
+                }
+                saveStatus={saveStatus}
+                hasOriginalPdf={selectedItem.type === 'pdf'}
+                onShowOriginalPdf={() => setPdfTab('viewer')}
+                onChangeTitle={setEditTitle}
+                onChangeSubject={setEditSubject}
+                onChangeContent={setEditContent}
+                onChangeFolder={(nextFolderId) =>
+                  updateStudyItem(userId, selectedItem.id, { folderId: nextFolderId })
+                }
+                onStartTest={
+                  onStartTest
+                    ? () =>
+                        onStartTest(
+                          buildStofFromStudyItem(selectedItem, {
+                            title: editTitle,
+                            subject: editSubject,
+                            content: editContent,
+                          })
+                        )
+                    : undefined
+                }
+                onClose={() => setSelectedItemId(null)}
+              />
             )}
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* Folder Create/Rename Modal */}
       {folderModalMode && (

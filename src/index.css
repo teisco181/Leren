@@ -436,4 +436,184 @@
   animation-play-state: paused !important;
 }
 
+/* ============================================================================
+   Google Docs-Style Rich Document Editor (.studyflow-doc-editor)
+   ============================================================================ */
+
+.studyflow-doc-editor {
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.studyflow-doc-editor h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 0.9rem 0 0.5rem;
+}
+
+.studyflow-doc-editor h1:first-child {
+  margin-top: 0;
+}
+
+.studyflow-doc-editor h2 {
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  margin: 0.85rem 0 0.4rem;
+}
+
+.studyflow-doc-editor h3 {
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0.7rem 0 0.3rem;
+}
+
+.studyflow-doc-editor p {
+  margin: 0.42rem 0;
+}
+
+.studyflow-doc-editor ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.45rem 0;
+}
+
+.studyflow-doc-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.45rem 0;
+}
+
+.studyflow-doc-editor li {
+  margin: 0.2rem 0;
+}
+
+.studyflow-doc-editor ul.doc-checklist {
+  list-style: none;
+  padding-left: 0.35rem;
+}
+
+.studyflow-doc-editor ul.doc-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.studyflow-doc-editor ul.doc-checklist input[type='checkbox'] {
+  margin-top: 0.32rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  accent-color: #4f46e5;
+  cursor: pointer;
+}
+
+.studyflow-doc-editor blockquote {
+  border-left: 3px solid #6366f1;
+  padding: 0.45rem 0.9rem;
+  margin: 0.65rem 0;
+  background-color: rgba(99, 102, 241, 0.06);
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: #475569;
+}
+
+.dark .studyflow-doc-editor blockquote {
+  background-color: rgba(99, 102, 241, 0.14);
+  color: #cbd5e1;
+}
+
+.studyflow-doc-editor a {
+  color: #4f46e5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dark .studyflow-doc-editor a {
+  color: #818cf8;
+}
+
+.studyflow-doc-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin: 0.65rem 0;
+}
+
+.studyflow-doc-editor table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.9em;
+}
+
+.studyflow-doc-editor th,
+.studyflow-doc-editor td {
+  border: 1px solid #cbd5e1;
+  padding: 0.45rem 0.65rem;
+  vertical-align: top;
+  min-width: 64px;
+}
+
+.dark .studyflow-doc-editor th,
+.dark .studyflow-doc-editor td {
+  border-color: #334155;
+}
+
+.studyflow-doc-editor th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  text-align: left;
+}
+
+.dark .studyflow-doc-editor th {
+  background-color: #1e293b;
+}
+
+.studyflow-doc-editor hr {
+  border: 0;
+  border-top: 1px solid #cbd5e1;
+  margin: 1.1rem 0;
+}
+
+.dark .studyflow-doc-editor hr {
+  border-top-color: #334155;
+}
+
+.studyflow-doc-editor hr.doc-page-break {
+  border-top: 2px dashed #cbd5e1;
+  margin: 1.4rem 0;
+}
+
+.dark .studyflow-doc-editor hr.doc-page-break {
+  border-top-color: #334155;
+}
+
+.studyflow-doc-editor code {
+  font-size: 0.88em;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.25rem;
+  background-color: rgba(148, 163, 184, 0.18);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .studyflow-doc-editor,
+  .studyflow-doc-editor * {
+    visibility: visible;
+  }
+  .studyflow-doc-editor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    color: #0f172a !important;
+  }
+}
+
+
 

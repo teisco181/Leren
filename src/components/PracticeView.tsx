@@ -16,8 +16,15 @@ import type {
   PracticeSessionPublic,
   PracticeUserSettings,
   StudyItem,
+  StudySet,
+  Summary,
 } from '../types';
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/apiClient';
+import { buildStofFromStudySet, buildStofFromSummary } from '../lib/formulierPro';
+import { extractStudyDocument } from '../lib/docParser';
+import { cachePdfLocally } from '../lib/localPdfCache';
+import { createStudyItem } from '../lib/studyStore';
+import { htmlToPlainText } from '../lib/richDocUtils';
 import { PracticeDashboard } from './practice/PracticeDashboard';
 import { PracticeMaterialAndConfig } from './practice/PracticeMaterialAndConfig';
 import { PracticeSessionRunner } from './practice/PracticeSessionRunner';
@@ -27,6 +34,8 @@ interface PracticeViewProps {
   userName: string;
   folders: Folder[];
   items: StudyItem[];
+  summaries?: Summary[];
+  studySets?: StudySet[];
   loading: boolean;
 }
 
@@ -58,8 +67,11 @@ const DEFAULT_SETTINGS: PracticeUserSettings = {
 };
 
 export const PracticeView: React.FC<PracticeViewProps> = ({
+  userId,
   folders,
   items,
+  summaries = [],
+  studySets = [],
   loading: firestoreLoading,
 }) => {
   const [subTab, setSubTab] = useState<PracticeSubTab>('overview');
@@ -72,6 +84,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const [manualItemIds, setManualItemIds] = useState<string[]>([]);
   const [excludedItemIds, setExcludedItemIds] = useState<string[]>([]);
+  const [selectedSummaryIds, setSelectedSummaryIds] = useState<string[]>([]);
+  const [selectedStudySetIds, setSelectedStudySetIds] = useState<string[]>([]);
   const [selectionName, setSelectionName] = useState('');
   const [selectionSubject, setSelectionSubject] = useState('');
   const [selectionChangedNotice, setSelectionChangedNotice] = useState(false);
@@ -84,6 +98,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   // Async action states
   const [analyzingSelection, setAnalyzingSelection] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
+  const [importingMaterial, setImportingMaterial] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [submittingExam, setSubmittingExam] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -93,10 +109,23 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const hasAutoAppliedRef = useRef(false);
 
   const applySelectionToPicker = useCallback((sel: PracticeMaterialSelection, showNotice = false) => {
+    const rawIds = sel.selectedItemIds || [];
+    const nextSummaries = rawIds
+      .filter((id) => id.startsWith('summary:'))
+      .map((id) => id.slice('summary:'.length));
+    const nextSets = rawIds
+      .filter((id) => id.startsWith('studySet:'))
+      .map((id) => id.slice('studySet:'.length));
+    const nextItems = rawIds.filter(
+      (id) => !id.startsWith('summary:') && !id.startsWith('studySet:')
+    );
+
     setActiveSelection(sel);
     setSelectedFolderIds(sel.selectedFolderIds || []);
-    setManualItemIds(sel.selectedItemIds || []);
+    setManualItemIds(nextItems);
     setExcludedItemIds([]);
+    setSelectedSummaryIds(nextSummaries);
+    setSelectedStudySetIds(nextSets);
     setSelectionName(sel.name || '');
     setSelectionSubject(sel.subject || '');
     if (showNotice) setSelectionChangedNotice(true);
@@ -111,9 +140,13 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       });
       setDashboard(data);
       setSettings(data.settings);
-      if (data.savedSelections.length > 0 && !hasAutoAppliedRef.current) {
+      if (!hasAutoAppliedRef.current) {
         hasAutoAppliedRef.current = true;
-        applySelectionToPicker(data.savedSelections[0], false);
+        if (data.savedSelections.length > 0) {
+          applySelectionToPicker(data.savedSelections[0], false);
+        } else if (data.sessions.length === 0) {
+          setSubTab('setup');
+        }
       }
     } catch (err) {
       setLoadError(
@@ -149,6 +182,56 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     [items, effectiveItemIds]
   );
 
+  const selectedSummaries = useMemo(
+    () => summaries.filter((s) => selectedSummaryIds.includes(s.id)),
+    [summaries, selectedSummaryIds]
+  );
+
+  const selectedStudySets = useMemo(
+    () => studySets.filter((s) => selectedStudySetIds.includes(s.id)),
+    [studySets, selectedStudySetIds]
+  );
+
+  const selectedFilePayloads = useMemo(() => {
+    const list: Array<{
+      id: string;
+      title: string;
+      type: StudyItem['type'];
+      subject: string;
+      content: string;
+    }> = selectedItems.map((it) => ({
+      id: it.id,
+      title: it.title,
+      type: it.type,
+      subject: it.subject || '',
+      content: htmlToPlainText(it.content || ''),
+    }));
+
+    selectedSummaries.forEach((sum) => {
+      const stof = buildStofFromSummary(sum);
+      list.push({
+        id: `summary:${sum.id}`,
+        title: stof.titel,
+        type: 'note',
+        subject: stof.vak,
+        content: stof.tekst,
+      });
+    });
+
+    selectedStudySets.forEach((set) => {
+      const stof = buildStofFromStudySet(set);
+      list.push({
+        id: `studySet:${set.id}`,
+        title: stof.titel,
+        type: 'note',
+        subject: stof.vak,
+        content: stof.tekst,
+      });
+    });
+
+    return list;
+  }, [selectedItems, selectedSummaries, selectedStudySets]);
+
   const handleFoldersChange = (ids: string[]) => {
     setSelectedFolderIds(ids);
     if (activeSelection) {
@@ -176,14 +259,142 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     setActionError(null);
   };
 
+  const handleSummariesChange = (ids: string[]) => {
+    setSelectedSummaryIds(ids);
+    if (activeSelection) {
+      setActiveSelection(null);
+      setSelectionChangedNotice(true);
+    }
+    setActionError(null);
+  };
+
+  const handleStudySetsChange = (ids: string[]) => {
+    setSelectedStudySetIds(ids);
+    if (activeSelection) {
+      setActiveSelection(null);
+      setSelectionChangedNotice(true);
+    }
+    setActionError(null);
+  };
+
+  const handleImportFile = async (file: File) => {
+    setImportingMaterial(true);
+    setActionError(null);
+    setImportNotice(null);
+    try {
+      const extracted = await extractStudyDocument(file);
+      const id = await createStudyItem(userId, {
+        folderId: selectedFolderIds[0] || '',
+        title: extracted.title,
+        type: extracted.type,
+        subject: selectionSubject.trim() || 'Algemeen',
+        content: extracted.html || extracted.text,
+        fileDataUrl: extracted.dataUrl,
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: extracted.mimeType,
+      });
+      if (extracted.type === 'pdf' && extracted.dataUrl) {
+        await cachePdfLocally(id, extracted.dataUrl);
+      }
+      setManualItemIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      setExcludedItemIds((prev) => prev.filter((x) => x !== id));
+      if (activeSelection) setActiveSelection(null);
+      setImportNotice(`Bestand "${extracted.title}" geïmporteerd en geselecteerd.`);
+      if (extracted.warning) setActionError(extracted.warning);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Kon dit bestand niet verwerken.'
+      );
+    } finally {
+      setImportingMaterial(false);
+    }
+  };
+
+  const handleImportUrl = async (params: {
+    url: string;
+    title?: string;
+    subject?: string;
+  }) => {
+    setImportingMaterial(true);
+    setActionError(null);
+    setImportNotice(null);
+    try {
+      const imported = await apiPost<{
+        title: string;
+        subject: string;
+        content: string;
+        sourceUrl: string;
+        sourceKind: 'youtube' | 'website';
+        mimeType: string;
+        notice?: string;
+      }>('/api/materials/import-url', { url: params.url }, { requireAuth: true });
+
+      const finalTitle = params.title || imported.title;
+      const newId = await createStudyItem(userId, {
+        folderId: selectedFolderIds[0] || '',
+        title: finalTitle,
+        type: 'note',
+        subject: params.subject || selectionSubject.trim() || imported.subject || 'Algemeen',
+        content: imported.content,
+        driveUrl: imported.sourceUrl,
+        mimeType: imported.mimeType,
+      });
+
+      setManualItemIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]));
+      setExcludedItemIds((prev) => prev.filter((x) => x !== newId));
+      if (activeSelection) setActiveSelection(null);
+      setImportNotice(
+        imported.notice
+          ? `"${finalTitle}" toegevoegd (${imported.notice})`
+          : `"${finalTitle}" uitgelezen en geselecteerd.`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Kon deze link niet uitlezen.'
+      );
+    } finally {
+      setImportingMaterial(false);
+    }
+  };
+
+  const handleImportText = async (params: {
+    title: string;
+    subject: string;
+    content: string;
+  }) => {
+    setImportingMaterial(true);
+    setActionError(null);
+    setImportNotice(null);
+    try {
+      const newId = await createStudyItem(userId, {
+        folderId: selectedFolderIds[0] || '',
+        title: params.title,
+        type: 'note',
+        subject: params.subject,
+        content: params.content,
+      });
+      setManualItemIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]));
+      setExcludedItemIds((prev) => prev.filter((x) => x !== newId));
+      if (activeSelection) setActiveSelection(null);
+      setImportNotice(`"${params.title}" opgeslagen en geselecteerd.`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Kon tekst niet opslaan.'
+      );
+    } finally {
+      setImportingMaterial(false);
+    }
+  };
+
   const handleSelectSavedSelection = (sel: PracticeMaterialSelection) => {
     applySelectionToPicker(sel, activeSelection?.id !== sel.id);
     setActionError(null);
   };
 
   const handleAnalyzeAndSaveSelection = async () => {
-    if (selectedItems.length === 0) {
-      setActionError('Selecteer eerst minimaal één bestand of map.');
+    if (selectedFilePayloads.length === 0) {
+      setActionError('Selecteer eerst minimaal één bestand, map, samenvatting of oefenset.');
       return;
     }
     setAnalyzingSelection(true);
@@ -196,14 +407,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         name: selectionName.trim() || undefined,
         subject: selectionSubject.trim() || undefined,
         selectedFolderIds,
-        selectedItemIds: selectedItems.map((it) => it.id),
-        files: selectedItems.map((it) => ({
-          id: it.id,
-          title: it.title,
-          type: it.type,
-          subject: it.subject || '',
-          content: it.content || '',
-        })),
+        selectedItemIds: selectedFilePayloads.map((it) => it.id),
+        files: selectedFilePayloads,
       });
 
       setActiveSelection(res.selection);
@@ -241,10 +446,49 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   }) => {
     const targetSelection = params.selectionToUse ?? activeSelection;
 
-    // Resolve files either from current picker or targetSelection's item IDs
-    let filesToSend = selectedItems;
+    // Resolve files either from current picker or targetSelection's item IDs (including summaries & studySets)
+    let filesToSend = selectedFilePayloads;
     if (filesToSend.length === 0 && targetSelection) {
-      filesToSend = items.filter((it) => targetSelection.selectedItemIds.includes(it.id));
+      const resolved: typeof selectedFilePayloads = [];
+      for (const id of targetSelection.selectedItemIds) {
+        if (id.startsWith('summary:')) {
+          const sum = summaries.find((s) => s.id === id.slice('summary:'.length));
+          if (sum) {
+            const stof = buildStofFromSummary(sum);
+            resolved.push({
+              id,
+              title: stof.titel,
+              type: 'note',
+              subject: stof.vak,
+              content: stof.tekst,
+            });
+          }
+        } else if (id.startsWith('studySet:')) {
+          const set = studySets.find((s) => s.id === id.slice('studySet:'.length));
+          if (set) {
+            const stof = buildStofFromStudySet(set);
+            resolved.push({
+              id,
+              title: stof.titel,
+              type: 'note',
+              subject: stof.vak,
+              content: stof.tekst,
+            });
+          }
+        } else {
+          const it = items.find((i) => i.id === id);
+          if (it) {
+            resolved.push({
+              id: it.id,
+              title: it.title,
+              type: it.type,
+              subject: it.subject || '',
+              content: htmlToPlainText(it.content || ''),
+            });
+          }
+        }
+      }
+      filesToSend = resolved;
     }
 
     if (filesToSend.length === 0) {
@@ -288,13 +532,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         settings: effectiveSettings,
         topics: targetSelection?.topics || [],
         dossierSummary: targetSelection?.dossierSummary || undefined,
-        files: filesToSend.map((it) => ({
-          id: it.id,
-          title: it.title,
-          type: it.type,
-          subject: it.subject || '',
-          content: it.content || '',
-        })),
+        files: filesToSend,
       });
 
       setDashboard(res.dashboard);
@@ -539,11 +777,15 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         <PracticeMaterialAndConfig
           folders={folders}
           items={items}
+          summaries={summaries}
+          studySets={studySets}
           savedSelections={dashboard.savedSelections}
           activeSelection={activeSelection}
           selectedFolderIds={selectedFolderIds}
           manualItemIds={manualItemIds}
           excludedItemIds={excludedItemIds}
+          selectedSummaryIds={selectedSummaryIds}
+          selectedStudySetIds={selectedStudySetIds}
           selectionName={selectionName}
           selectionSubject={selectionSubject}
           settings={settings}
@@ -551,11 +793,18 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           focusTopic={focusTopic}
           analyzingSelection={analyzingSelection}
           startingSession={startingSession}
+          importingMaterial={importingMaterial}
+          importNotice={importNotice}
           selectionChangedNotice={selectionChangedNotice}
           error={actionError}
           onChangeFolders={handleFoldersChange}
           onChangeManualItems={handleManualItemsChange}
           onChangeExcludedItems={handleExcludedItemsChange}
+          onChangeSummaries={handleSummariesChange}
+          onChangeStudySets={handleStudySetsChange}
+          onImportFile={handleImportFile}
+          onImportUrl={handleImportUrl}
+          onImportText={handleImportText}
           onChangeSelectionMeta={(name, subj) => {
             setSelectionName(name);
             setSelectionSubject(subj);

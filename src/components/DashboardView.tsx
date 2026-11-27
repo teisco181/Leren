@@ -52,7 +52,9 @@ interface DashboardViewProps {
   loading: boolean;
   aiEnabled?: boolean;
   desktopReminders?: DashboardDesktopRemindersBridge;
-  onNavigateSection: (section: 'files' | 'summaries' | 'games' | 'notebook') => void;
+  onNavigateSection: (
+    section: 'files' | 'files-summaries' | 'games' | 'notebook'
+  ) => void;
 }
 
 const NL_DAYS = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
@@ -542,20 +544,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           className="text-left p-5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors"
         >
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Mappen &amp; Bestanden
+            Mappen &amp; Documenten
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Open je vakmappen, maak notities of upload PDF-bestanden.
+            Open je vakmappen, maak Google Docs-achtige notities of bewerk PDF-bestanden.
           </p>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigateSection('summaries')}
+          onClick={() => onNavigateSection('files-summaries')}
           className="text-left p-5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors"
         >
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {aiEnabled ? 'AI Samenvattingen' : 'Samenvattingen'}
+            {aiEnabled ? 'AI Samenvattingen & Lijsten' : 'Samenvattingen & Lijsten'}
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {aiEnabled

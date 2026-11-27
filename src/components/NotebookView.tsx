@@ -11,6 +11,7 @@ import {
 import { StudyItem } from '../types';
 import { MarkdownView } from './MarkdownView';
 import { postAiJson } from '../lib/apiClient';
+import { htmlToPlainText } from '../lib/richDocUtils';
 
 interface NotebookViewProps {
   items: StudyItem[];
@@ -58,7 +59,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ items }) => {
         sources: activeSources.map((s) => ({
           title: s.title,
           subject: s.subject,
-          content: s.content,
+          content: htmlToPlainText(s.content || ''),
         })),
         messages: messages,
         prompt: trimmed,

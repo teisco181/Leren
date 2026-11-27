@@ -404,9 +404,7 @@ export interface MpMyRoomSummary {
 export type AppSection =
   | 'dashboard'
   | 'files'
-  | 'summaries'
   | 'games'
-  | 'learn-runners'
   | 'practice'
   | 'tests'
   | 'results'

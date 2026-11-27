@@ -1,11 +1,13 @@
 import JSZip from 'jszip';
 import { StudyItemType } from '../types';
 import { extractPdfContent } from './pdfUtils';
+import { markdownOrTextToHtml } from './richDocUtils';
 
 export interface ExtractedDocumentResult {
   type: Exclude<StudyItemType, 'note'>;
   title: string;
   text: string;
+  html: string;
   dataUrl: string;
   mimeType: string;
   warning?: string;
@@ -122,6 +124,7 @@ export async function extractStudyDocument(file: File): Promise<ExtractedDocumen
       type: 'pdf',
       title: baseTitle,
       text: unreadable ? '' : res.text,
+      html: unreadable ? '<p><br></p>' : res.html,
       dataUrl: res.dataUrl,
       mimeType: file.type || 'application/pdf',
       warning: unreadable ? res.text : undefined,
@@ -137,6 +140,7 @@ export async function extractStudyDocument(file: File): Promise<ExtractedDocumen
       type: 'docx',
       title: baseTitle,
       text: res.text,
+      html: res.text ? markdownOrTextToHtml(res.text) : '<p><br></p>',
       dataUrl: '',
       mimeType:
         file.type ||
@@ -154,6 +158,7 @@ export async function extractStudyDocument(file: File): Promise<ExtractedDocumen
       type: 'pptx',
       title: baseTitle,
       text: res.text,
+      html: res.text ? markdownOrTextToHtml(res.text) : '<p><br></p>',
       dataUrl: '',
       mimeType:
         file.type ||
@@ -173,6 +178,7 @@ export async function extractStudyDocument(file: File): Promise<ExtractedDocumen
       type: 'txt',
       title: baseTitle,
       text: raw,
+      html: raw ? markdownOrTextToHtml(raw) : '<p><br></p>',
       dataUrl: '',
       mimeType: file.type || 'text/plain',
       warning: raw.length === 0 ? 'Dit tekstbestand is leeg.' : undefined,

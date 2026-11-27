@@ -40,6 +40,7 @@ import { MarkdownView } from './MarkdownView';
 import { ConfirmModal } from './ConfirmModal';
 import { ListSkeleton } from './Skeletons';
 import { postAiJson } from '../lib/apiClient';
+import { htmlToPlainText } from '../lib/richDocUtils';
 
 interface SummariesViewProps {
   userId: string;
@@ -47,6 +48,7 @@ interface SummariesViewProps {
   items: StudyItem[];
   loading: boolean;
   aiEnabled?: boolean;
+  embedded?: boolean;
   onStartTest?: (stof: StudyFlowStofPayload) => void;
   onStartLearnRunners?: (summaryId: string) => void;
 }
@@ -147,6 +149,7 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
   items,
   loading,
   aiEnabled = false,
+  embedded = false,
   onStartTest,
   onStartLearnRunners,
 }) => {
@@ -457,7 +460,7 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
       }>('/api/ai/summary', {
         title: source.title,
         subject: subject || source.subject || 'Algemeen',
-        content: source.content,
+        content: htmlToPlainText(source.content || ''),
         sourceType: source.type,
       });
 
@@ -490,18 +493,26 @@ export const SummariesView: React.FC<SummariesViewProps> = ({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Samenvattingen, Woordenlijsten &amp; Vragenlijsten
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+        {embedded ? (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
             {aiEnabled
               ? 'Maak samenvattingen, plak tab-gescheiden woordenlijsten of meerkeuzevragen, bewerk ze altijd achteraf en speel er direct spellen mee.'
               : 'Maak samenvattingen, woordenlijsten (vraag + tab + antwoord) en meerkeuzevragenlijsten, pas ze altijd aan en gebruik ze bij de spellen.'}
           </p>
-        </div>
+        ) : (
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              Samenvattingen, Woordenlijsten &amp; Vragenlijsten
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+              {aiEnabled
+                ? 'Maak samenvattingen, plak tab-gescheiden woordenlijsten of meerkeuzevragen, bewerk ze altijd achteraf en speel er direct spellen mee.'
+                : 'Maak samenvattingen, woordenlijsten (vraag + tab + antwoord) en meerkeuzevragenlijsten, pas ze altijd aan en gebruik ze bij de spellen.'}
+            </p>
+          </div>
+        )}
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
           {aiEnabled && (
             <button
               type="button"

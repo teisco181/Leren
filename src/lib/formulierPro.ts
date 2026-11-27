@@ -1,4 +1,5 @@
-import type { StudyFlowStofPayload, StudyItem, Summary, TestResult } from '../types';
+import type { StudyFlowStofPayload, StudyItem, StudySet, Summary, TestResult } from '../types';
+import { htmlToPlainText } from './richDocUtils';
 
 export const FORMULIERPRO_URL = 'https://teisco181.github.io/FormulierPro/';
 export const FORMULIERPRO_ORIGIN = 'https://teisco181.github.io';
@@ -198,7 +199,63 @@ export function buildStofFromStudyItem(
 ): StudyFlowStofPayload {
   const vak = (overrides?.subject ?? item.subject ?? 'Algemeen').trim() || 'Algemeen';
   const titel = (overrides?.title ?? item.title ?? 'Lesstof').trim() || 'Lesstof';
-  const tekst = (overrides?.content ?? item.content ?? '').trim() || titel;
+  const rawContent = overrides?.content ?? item.content ?? '';
+  const tekst = htmlToPlainText(rawContent).trim() || titel;
+  return { vak, titel, tekst };
+}
+
+export function buildStofFromStudySet(set: StudySet): StudyFlowStofPayload {
+  const parts: string[] = [];
+
+  if (Array.isArray(set.pairs) && set.pairs.length > 0) {
+    const pairsText = set.pairs
+      .map((p) => `- ${p.term}: ${p.definition}`)
+      .join('\n');
+    parts.push(`Begrippen:\n${pairsText}`);
+  } else if (Array.isArray(set.flashcards) && set.flashcards.length > 0) {
+    const cardsText = set.flashcards
+      .map((c) => `- ${c.front}: ${c.back}`)
+      .join('\n');
+    parts.push(`Begrippen:\n${cardsText}`);
+  }
+
+  if (Array.isArray(set.questions) && set.questions.length > 0) {
+    const quizText = set.questions
+      .map((q, idx) => {
+        const correct = q.options[q.correctIndex] ?? '';
+        const optionsText = q.options.join(' | ');
+        return `${idx + 1}. ${q.question}\n   Opties: ${optionsText}\n   Juiste antwoord: ${correct}`;
+      })
+      .join('\n');
+    parts.push(`Oefenvragen:\n${quizText}`);
+  }
+
+  return {
+    vak: (set.subject || 'Algemeen').trim() || 'Algemeen',
+    titel: (set.title || 'Oefenset').trim() || 'Oefenset',
+    tekst: parts.join('\n\n').trim() || set.title,
+  };
+}
+
+export function combineStofPayloads(items: StudyFlowStofPayload[]): StudyFlowStofPayload {
+  if (items.length === 0) {
+    return { vak: 'Algemeen', titel: 'Lesstof', tekst: '' };
+  }
+  if (items.length === 1) {
+    return items[0];
+  }
+  const uniqueSubjects = Array.from(
+    new Set(items.map((i) => i.vak.trim()).filter(Boolean))
+  );
+  const vak = uniqueSubjects.length === 1 ? uniqueSubjects[0] : uniqueSubjects.slice(0, 2).join(' / ') || 'Algemeen';
+  const titel =
+    items.length <= 2
+      ? items.map((i) => i.titel).join(' + ')
+      : `${items[0].titel} + ${items.length - 1} andere`;
+  const tekst = items
+    .map((item) => `=== ${item.titel} (${item.vak}) ===\n${item.tekst}`)
+    .join('\n\n')
+    .trim();
   return { vak, titel, tekst };
 }
 
